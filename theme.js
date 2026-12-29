@@ -48,3 +48,19 @@ if(loading()){
  const o=new MutationObserver(done);o.observe(msg,{childList:true,characterData:true,subtree:true});
 }
 })();
+/* صوت وهزّة مع كل باركود يتقري */
+(()=>{
+let ac,last='',at=0;
+const unlock=()=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=ac||new A();if(ac.state!='running')ac.resume()};
+['pointerdown','keydown'].forEach(e=>document.addEventListener(e,unlock,true));
+const beep=()=>{unlock();if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+ o.type='square';o.frequency.value=1800;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);
+ o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.25)};
+const read=readCode;
+readCode=async file=>{const code=await read(file),live=file.tagName=='VIDEO',now=Date.now();
+ /* الكاميرا المفتوحة بتقرا نفس الكود كذا مرة، فننبّه مرة واحدة */
+ const again=live&&code==last&&now-at<4000;
+ if(live){last=code;at=now}
+ if(!again){beep();if(!live)navigator.vibrate?.(200)}
+ return code};
+})();
