@@ -10,7 +10,7 @@ if(!window.google?.script){
  const call=async(fn,args)=>{
   if(!API.startsWith('https://'))throw Error('حط لينك exec في أول الملف');
   let key='';try{key=localStorage.getItem('key')||''}catch(x){}
-  if(!key&&!asked){asked=true;key=prompt('كلمة السر')||''}
+  key='open';
   if(!key)throw Error('لازم كلمة السر، حدّث الصفحة');
   const j=await(await fetch(API,{method:'POST',body:JSON.stringify({key,fn,args})})).json();
   if(j.error){if(j.error=='BAD_KEY'){try{localStorage.removeItem('key')}catch(x){}throw Error('كلمة السر غلط، حدّث الصفحة')}throw Error(j.error)}
