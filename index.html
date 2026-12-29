@@ -1,0 +1,638 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مخزن الزجاج والقص</title>
+<meta name="claude:search" content="برنامج مخزن زجاج بالعربي: استلام ألواح بباركود، أماكن تخزين، اقتراح القص من اللوح أو الفضلة المناسبة وتسجيل البواقي. شكله جداول مثل الإكسيل.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+/* حط لينك النشر اللي آخره /exec بين العلامتين */
+const API='PASTE_EXEC_URL_HERE';
+if(!window.google?.script){
+ let asked=false;
+ const call=async(fn,args)=>{
+  if(!API.startsWith('https://'))throw Error('حط لينك exec في أول الملف');
+  let key='';try{key=localStorage.getItem('key')||''}catch(x){}
+  if(!key&&!asked){asked=true;key=prompt('كلمة السر')||''}
+  if(!key)throw Error('لازم كلمة السر، حدّث الصفحة');
+  const j=await(await fetch(API,{method:'POST',body:JSON.stringify({key,fn,args})})).json();
+  if(j.error){if(j.error=='BAD_KEY'){try{localStorage.removeItem('key')}catch(x){}throw Error('كلمة السر غلط، حدّث الصفحة')}throw Error(j.error)}
+  try{localStorage.setItem('key',key)}catch(x){}
+  if(fn=='load')j.data.url=location.origin+location.pathname;
+  return j.data};
+ const chain=(ok,no)=>new Proxy({},{get:(_,f)=>f=='withSuccessHandler'?g=>chain(g,no):f=='withFailureHandler'?g=>chain(ok,g):(...a)=>{call(f,a).then(ok,no)}});
+ window.google={script:{run:chain(),url:{getLocation:cb=>cb({parameter:Object.fromEntries(new URLSearchParams(location.search))})}}};
+}
+</script>
+<style>
+:root{--bg:#f4f6f8;--c:#fff;--t:#17202a;--l:#cfd6dd;--a:#107c41;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#12161a;--c:#1c2228;--t:#e8edf2;--l:#39434d;--a:#2e9e62;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#12161a;--c:#1c2228;--t:#e8edf2;--l:#39434d;--a:#2e9e62;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif}*{box-sizing:border-box}
+nav{display:flex;flex-wrap:wrap;background:var(--a)}nav button{background:none;border:0;color:#fff;padding:12px}nav .on{background:var(--c);color:var(--t)}
+main{padding:12px}.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+label{font-size:13px}input,select,button{font:inherit;padding:8px;border:1px solid var(--l);background:var(--c);color:var(--t);width:100%}
+button{cursor:pointer;width:auto}.p{background:var(--a);color:#fff;margin-top:8px}
+.x{overflow-x:auto;margin-top:12px}table{border-collapse:collapse;background:var(--c);width:100%}td,th{border:1px solid var(--l);padding:6px;white-space:nowrap}
+.lb{display:inline-block;background:#fff;color:#000;border:1px solid #999;padding:6px;margin:4px;text-align:center;font-size:12px;max-width:100%}.lb svg{max-width:100%}
+.box{background:var(--c);border:1px solid var(--l);padding:10px;margin-top:10px}#reload{display:none}#msg{font-weight:bold;min-height:1.4em;position:sticky;top:0;background:var(--bg);padding:6px 0}
+@media print{nav,.f,button,#msg{display:none}}
+</style><script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+</head><body><nav id="nav"></nav><main><label id="sz">مقاس الملصق (مم: عرض x ارتفاع)<select id="size"><option value="40x40">4×4 سم</option><option value="40x30">4×3 سم</option><option value="40x25">4×2.5 سم</option><option value="30x30">3×3 سم</option><option value="30x20">3×2 سم</option><option value="custom">مقاس تاني…</option></select></label><label id="czl" hidden>اكتب المقاس بالمللي (من 20 لـ 40)، مثلًا 35x25<input id="csize" dir="ltr" placeholder="35x25"></label><button class="p" id="reloadAll" style="display:block;margin:8px 0">🔄 تحديث</button><div id="msg">جارٍ التحميل…</div><div id="v"></div></main>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const TABS=['استلام بضاعة','القص','المخزون','الأماكن','مسح باركود','نقل القطع','الأوردرات'];
+let P={},S={},tab=0,plan=null,last=null,busy=false,sure='';
+const digits=s=>String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const norm=s=>digits(s).toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ـ/g,'').replace(/(^|\s)سته?(?=\s*(م|mm))/g,'$16').replace(/(\d)\s*(mm|مللي|ملي|ملم|مم)/g,'$1mm').replace(/\s+/g,'');
+const today=()=>new Date().toLocaleDateString('en-CA'),uid=()=>'G'+Date.now().toString(36).slice(-6).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
+const fld=(id,n,t='text',v='')=>`<label>${n}<input id="${id}" type="${t=='number'?'text':t}"${t=='number'?' inputmode="decimal"':''} value="${esc(v)}"></label>${id=='chk'||id=='scan'?cam(id):''}`;
+const cam=id=>`<label class="p" style="display:block;padding:14px;text-align:center;cursor:pointer">📷 صوّر الباركود<input type="file" accept="image/*" capture="environment" data-for="${id}" style="display:none"></label>`;
+document.addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0],id=e.target.dataset.for;if(!f||!id)return;say('بقرا الكود…');
+ try{const code=await readCode(f);const i=$(id);i.value=code;say('الكود اتمسح: '+code);if(id=='chk')$('cut').click();
+    if(id=='scan')i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))}
+ catch(x){say('الكود مش واضح، صوره تاني من قريب وفي نور كويس')}e.target.value=''});
+async function readCode(file){
+ const img=await createImageBitmap(file),Z=ZXing;
+ const det=window.BarcodeDetector?new BarcodeDetector({formats:['qr_code','code_128']}):null;
+ if(det){try{const r=await det.detect(img);if(r.length)return r[0].rawValue}catch(x){}}
+ const hints=new Map([[Z.DecodeHintType.TRY_HARDER,true],[Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.CODE_128]]]);
+ const reader=new Z.MultiFormatReader(),cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});
+ const live=file.tagName=='VIDEO';
+ for(const crop of live?[1,.6]:[1,.6,.35])for(const size of live?[900]:[900,500,1600])for(const turn of live?[0]:[0,90]){
+    const sw=img.width*crop,sh=img.height*crop,k=Math.min(1,size/Math.max(sw,sh)),w=Math.round(sw*k),h=Math.round(sh*k);
+    cv.width=turn?h:w;cv.height=turn?w:h;g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
+    g.translate(cv.width/2,cv.height/2);g.rotate(turn*Math.PI/180);
+    g.drawImage(img,(img.width-sw)/2,(img.height-sh)/2,sw,sh,-w/2,-h/2,w,h);
+    for(const B of[Z.HybridBinarizer,Z.GlobalHistogramBinarizer]){
+      try{return reader.decode(new Z.BinaryBitmap(new B(new Z.HTMLCanvasElementLuminanceSource(cv))),hints).getText()}catch(x){}}
+    await new Promise(r=>setTimeout(r))}
+ throw Error('no code')}
+const shelfSel=id=>`<label>المكان<select id="${id}">${Object.keys(S).sort().map(k=>`<option value="${k}">${k} ${esc(S[k].name)}</option>`).join('')}</select></label>`;
+const val=i=>$(i).value.trim(),num=i=>{const t=digits($(i).value.trim()).replace(/[٫،,]/g,'.');return /^\d*\.?\d+$/.test(t)?+t:NaN},say=m=>$('msg').textContent=m;
+const stock=()=>Object.values(P).filter(p=>p.status=='in');
+const qr=c=>{const q=qrcode(0,'M');q.addData(c);q.make();return q.createSvgTag({cellSize:3,margin:8,scalable:true})};
+const body=p=>`<div style="width:90px;height:90px;margin:auto">${qr(p.code)}</div><b>${p.code}</b><br>${p.item?`${esc(p.item)}<br><bdi dir="ltr">${p.w} × ${p.h}</bdi> — ${{full:'كامل',cut:'قطعة مطلوبة'}[p.kind]||'فضلة'}<br>مكان: ${esc(p.shelf)}`:esc(p.name)}`;
+const label=p=>`<div class="lb" data-c="${p.code}">${body(p)}<br><button id="pr_${p.code}">🖨️ طباعة</button></div>`;
+const bars=()=>{};
+function labelSize(){let v=val('size');
+ if(v=='custom')v=digits(val('csize')).toLowerCase().replace(/[×*]/g,'x');
+ const m=v.match(/^\s*(\d+)\s*x\s*(\d+)\s*$/),fit=n=>Math.min(40,Math.max(20,+n));
+ return m?[fit(m[1]),fit(m[2])]:[40,40]}
+function printLabels(codes){const[W,H]=labelSize(),a=document.createElement('a');
+ const tall=H/W>.8,q=tall?H*.58:Math.min(H-3,W*.5),f=tall?H*.067:Math.min(H*.1,W*.065);
+ const html=`<html dir="rtl"><meta charset="utf-8"><style>@page{size:${W}mm ${H}mm;margin:0}body{margin:0;font:${f}mm/1.2 sans-serif;text-align:center}div.p{width:${W}mm;height:${H-.5}mm;padding:1mm;box-sizing:border-box;display:flex;flex-direction:${tall?'column':'row'};gap:.5mm;align-items:center;justify-content:center;break-after:page;overflow:hidden}svg{display:block;flex:none;width:${q}mm;height:${q}mm}span{min-width:0;overflow-wrap:anywhere}</style>${codes.map(c=>{const d=document.createElement('div');d.innerHTML=body(P[c]||S[c]);const q=d.firstElementChild.innerHTML;d.firstElementChild.remove();return `<div class="p">${q}<span>${d.innerHTML}</span></div>`}).join('')}<script>onload=()=>setTimeout(()=>{onafterprint=()=>close();print()},300)<\/script></html>`;
+ a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+let URL0='',O={},job=null,role='boss',spot=null;
+const mine=()=>stock().filter(p=>p.job==job),ST={open:'عند الصنايعي',review:'مستني المدير',ready:'مستني الصنايعي يمسح باركود الأوردر',done:'تم تسليم الأوردر ✅'};
+const hid=(id,v)=>`<input type="hidden" id="${id}" value="${esc(v)}">`,btn=(id,t)=>`<button class="p" id="${id}">${t}</button>`;
+const progress=o=>{const c=Object.values(P).filter(p=>p.job==o.code&&p.kind=='cut'),d=o.status=='done'?o.n:c.filter(p=>p.placed=='y').length;return `الصنايعي: <b>${esc(o.worker||'لسه ما بدأش')}</b> — اتقص ${c.length} من ${o.n} — خلص ${d} — فاضل ${o.n-d}`};
+function jobs(v){const o=O[job];
+ if(!o){v.innerHTML=(role=='boss'?`<div class="f">${fld('item','الصنف')}${fld('w','طول القطعة','number')}${fld('h','عرض القطعة','number')}${fld('n','العدد','number',1)}</div>${btn('mkjob','ابعت للصنايعي')}`:'<h3>المقاسات المطلوبة</h3>')+btn('reload','🔄 تحديث')+Object.values(O).filter(o=>o.status!='cancelled'&&(role=='boss'||o.status!='done')).reverse().map(o=>`<div class="box" style="${o.status=='done'?'background:#1e7d46;color:#fff':''}">${btn('job_'+o.code,`${esc(o.item)} — ${o.w}×${o.h} عدد ${o.n}`)} ${ST[o.status]}<br>${progress(o)}<br>${role=='boss'?btn('job_'+o.code,'🔳 باركود الصنايعي'):''} ${role=='boss'&&o.status!='done'?btn('cx_'+o.code,'🗑️ إلغاء الأوردر'):''}</div>`).join('')+'<div id="lnk"></div>';return}
+ const a=mine(),made=Object.values(P).filter(p=>p.job==job&&p.kind=='cut').length,head=`${btn('back','رجوع')}<h3>${esc(o.item)} — ${o.w}×${o.h} عدد ${o.n} (${ST[o.status]})</h3><p>${progress(o)}</p>`;
+ if(o.status=='done')return v.innerHTML=head+'<div class="box" style="background:#1e7d46;color:#fff">تم تسليم الأوردر ✅ — كل القطع اتسلمت</div>';
+ if(o.status=='ready')return v.innerHTML=head+(role=='boss'?`<p>الصنايعي يمسح الباركود ده عشان يقفل الأوردر:</p><div class="lb" style="width:220px">${qr(o.code)}<br>${o.code}</div>`:'<p>المدير راجع وكله تمام. امسح باركود الأوردر اللي عنده.</p>'+fld('scan','باركود الأوردر'));
+ if(role=='worker'&&o.status=='review')return v.innerHTML=head+'<h3>تم ✅ روح للمدير عشان يسكان ويستلم</h3>';
+ if(role=='worker'&&made<o.n){v.innerHTML=head+fld('worker','اسم الصنايعي','text',o.worker||'')+hid('item',o.item)+hid('w',o.w)+hid('h',o.h)+hid('n',o.n-made)+hid('kerf',0)+hid('min',10)+'<div id="out"></div>';find();['to_cut','to_scrap'].forEach(i=>$(i)&&($(i).parentNode.style.display='none'));return}
+ const done=p=>role=='boss'?p.checked=='y':p.placed=='y';
+ v.innerHTML=head+(role=='worker'?'<p>الزق كل كود على قطعته. امسح القطع المطلوبة، وللفضلة امسح المكان الأول وبعدين الفضلة.</p>'+btn('pra','اطبع الكل'):'<p>امسح كل قطعة وفضلة عشان تتأكد.</p>')+fld('scan','الباركود')+a.map(p=>`<div class="box">${done(p)?'✅':'❌'} ${label(p)}</div>`).join('')+(role=='boss'?btn('approve','اعتمد التسليم'):'')}
+async function jobScan(c){const o=O[job];
+ if(o.status=='ready'){if(role!='worker'||c!=o.code)return say('لازم الصنايعي يمسح باركود الأوردر');
+    await save('pieces',mine().map(p=>p.kind=='cut'?{...p,status:'delivered'}:p));await save('orders',{...o,status:'done'});render();return say('تم تسليم كل قطعة ✅')}if(S[c]){spot=c;return say('المكان: '+c+'. امسح الفضلة')}
+ const p=mine().find(p=>p.code==c);if(!p)return say('خطأ: الكود ده مش تبع الأوردر');
+ if(role=='worker'&&p.kind=='scrap'&&spot!=p.shelf)return say('الفضلة لازم ترجع '+p.shelf+'. امسح المكان ده الأول');
+ await save('pieces',{...p,[role=='boss'?'checked':'placed']:'y'});
+ if(role=='worker'&&mine().every(x=>x.placed=='y'))await save('orders',{...o,status:'review'});
+ render();say('تمام ✅ '+c)}
+const run=(f,...a)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[f](...a));
+async function save(col,list,must){list=[].concat(list);await run('save',col,list,must||null);list.forEach(o=>({pieces:P,shelves:S,orders:O}[col])[o.code]=o)}
+const table=a=>`<div class="x"><table><tr>${['الكود','الصنف','المقاس','النوع','المكان','سعر القطعة','المورد','المستلم','تاريخ الاستلام','تاريخ القص','العامل'].map(h=>`<th>${h}</th>`).join('')}</tr>${a.map(p=>`<tr>${[p.code,p.item,p.w+' × '+p.h,({full:'كامل',cut:'قطعة مطلوبة'}[p.kind]||'فضلة'),p.shelf,(p.w*p.h/1e4*p.price).toFixed(2),p.supplier,p.receiver,p.date,p.cutDate||'',p.worker||''].map(x=>`<td><bdi>${esc(x)}</bdi></td>`).join('')}</tr>`).join('')}</table></div>`;
+function render(){
+if(role=='worker')tab=6;$('nav').innerHTML=role=='worker'?'':TABS.map((t,i)=>`<button class="${i==tab?'on':''}" data-t="${i}">${t}</button>`).join('');
+const items=[...new Set(stock().map(p=>p.item))],dl=`<datalist id="il">${items.map(i=>`<option value="${esc(i)}">`).join('')}</datalist>`,v=$('v');
+if(tab==0)v.innerHTML=`<div class="f">${fld('item','الصنف')}${fld('w','الطول (سم)','number')}${fld('h','العرض (سم)','number')}${fld('n','عدد الألواح','number',1)}${fld('price','سعر المتر المربع','number')}${fld('sup','المورد')}${fld('rec','المستلم')}${fld('date','تاريخ الاستلام','date',today())}${shelfSel('sh')}</div><button class="p" id="recv">استلام وعمل باركود</button><div id="out"></div>${dl}`;
+if(tab==1){v.innerHTML=`<div class="f">${fld('item','الصنف')}${fld('w','طول القطعة','number')}${fld('h','عرض القطعة','number')}${fld('n','العدد','number',1)}${fld('worker','اسم العامل')}${fld('kerf','سمك القص (سم)','number',0)}${fld('min','ارمي الفضلة لو ضلع أقل من','number',10)}</div><button class="p" id="find">اقترح القص</button><div id="out"></div>${dl}`}
+if($('item'))$('item').setAttribute('list','il');
+if(tab==2)v.innerHTML=table(stock().sort((a,b)=>a.item.localeCompare(b.item)));
+if(tab==3)v.innerHTML=`<div class="f">${fld('sn','الصنف اللي هيتخزن في المكان الجديد')}</div><button class="p" id="adds">إضافة مكان</button> <button class="p" style="background:#b3261e" id="delall">امسح كل الأماكن الفاضية</button>`+Object.values(S).sort((a,b)=>a.code.localeCompare(b.code)).map(s=>{const a=stock().filter(p=>p.shelf==s.code);return `<div class="box">${label(s)} ${fld('n_'+s.code,'الصنف في المكان ده','text',s.name)}<button class="p" id="ren_${s.code}">حفظ الصنف</button> <button class="p" style="background:#b3261e" id="del_${s.code}">امسح المكان</button> <button class="p" id="lbl_${s.code}">باركود القطع</button> <b>${a.filter(p=>p.kind=='full').length} كامل، ${a.filter(p=>p.kind=='scrap').length} فضلة، ${a.filter(p=>p.kind=='cut').length} قطع مطلوبة</b>${table(a)}<div id="l_${s.code}"></div></div>`}).join('');
+if(tab==4){v.innerHTML=`<p>امسح أي باركود عشان تعرف بياناته: قطعة أو لوح (المكان والحركة)، أو مكان (القطع اللي فيه). للنقل استخدم تبويب «نقل القطع».</p>${fld('scan','الباركود')}<div id="out"></div>`;$('scan').focus()}
+if(tab==5){v.innerHTML=`<p><b>١.</b> صوّر باركود المكان اللي هتنقل عليه. <b>٢.</b> صوّر باركود القطعة. آخر لوح تمسحه هو اللي على الوش ويتقص الأول.</p>${fld('scan','الباركود')}<div id="out"></div>`;$('scan').focus()}
+if(tab==6)jobs(v);
+bars()}
+const info=p=>`<div class="box"><b>تاريخ الإضافة:</b> <bdi>${esc(p.kind=='full'?p.date:p.cutDate)}</bdi><br><b>المكان الحالي:</b> ${esc(p.shelf)}<br><b>حركة القطعة:</b><br>${life(p).map(esc).join('<br>')}${p.kind=='cut'&&p.status=='in'?`<br><button class="p" id="give_${p.code}">تم تسليم القطعة</button>`:''}</div>`;
+function layout(p,w,h,k,min,need){let best=null;
+ for(const[a,b]of[[w,h],[h,w]])for(const T of[0,1]){
+    const W=T?p.h:p.w,H=T?p.w:p.h,x=T?b:a,y=T?a:b,nx=Math.floor((W+k)/(x+k)+1e-9),ny=Math.floor((H+k)/(y+k)+1e-9);
+    const count=Math.min(need,nx*ny);if(!count)continue;
+    const m=Math.floor(count/ny),r=count%ny,cells=[];
+    for(let i=0;i<count;i++)cells.push([Math.floor(i/ny)*(x+k),(i%ny)*(y+k),x,y]);
+    let rest=[];if(m)rest.push([0,ny*(y+k),m*(x+k)-k,H-ny*(y+k)]);if(r)rest.push([m*(x+k),r*(y+k),x,H-r*(y+k)]);
+    rest.push([(m+(r?1:0))*(x+k),0,W-(m+(r?1:0))*(x+k),H]);
+    const flip=q=>T?[q[1],q[0],q[3],q[2]]:q,R=v=>Math.round(v*10)/10;
+    rest=rest.filter(q=>q[2]>0.05&&q[3]>0.05).map(flip).map(q=>({x:q[0],y:q[1],w:R(q[2]),h:R(q[3]),ok:Math.min(q[2],q[3])>=min}));
+    const big=Math.max(0,...rest.filter(q=>q.ok).map(q=>q.w*q.h));
+    if(!best||count>best.count||(count==best.count&&big>best.big))best={p,count,cells:cells.map(flip),keep:rest,big}}
+ return best}
+function planAll(list,w,h,k,min,need){
+ const order=[...list].sort((a,b)=>(a.kind=='full')-(b.kind=='full')||(a.kind=='full'?(b.at||b.order)-(a.at||a.order)||Object.keys(P).indexOf(b.code)-Object.keys(P).indexOf(a.code):a.w*a.h-b.w*b.h));
+ const steps=[];for(const p of order){if(!need)break;const s=layout(p,w,h,k,min,need);if(s){steps.push(s);need-=s.count}}
+ return{steps,missing:need}}
+function find(){
+ const item=val('item'),w=num('w'),h=num('h'),n=num('n'),k=num('kerf')||0,min=num('min')||0,out=$('out');plan=null;
+ if(!item||!(w>0&&h>0&&n>=1))return out.textContent='اكتب الصنف والمقاس والعدد';
+ const{steps,missing}=planAll(stock().filter(p=>p.kind!='cut'&&norm(p.item)==norm(item)),w,h,k,min,Math.floor(n));
+ if(!steps.length)return out.textContent='مفيش قطعة في المخزن تكفي المقاس ده';
+ const s=steps[0],{p,keep}=s;plan=s;say('');
+ const rect=(x,y,W,H,c,t)=>`<rect x="${x}" y="${y}" width="${W}" height="${H}" fill="${c}" stroke="#000" vector-effect="non-scaling-stroke"/><text x="${x+W/2}" y="${y+H/2}" font-size="${p.w/32}" text-anchor="middle" fill="#000">${t}</text>`;
+ out.innerHTML=`<div class="box"><b>المطلوب ${n} قطعة، محتاجين ${steps.length} لوح/فضلة:</b><br>${steps.map((q,i)=>`${i+1}. <bdi>${q.p.code}</bdi> من ${esc(q.p.shelf)}: ${q.count} قطعة`).join('<br>')}${missing?`<br><b>ناقص ${missing} قطعة مش موجود لها زجاج</b>`:''}</div>
+ <div class="box">دلوقتي هات <b>${p.code}</b> من <b>${esc(p.shelf)}</b> (<bdi dir="ltr">${p.w} × ${p.h}</bdi>) وقص منه <b>${s.count}</b> قطعة<br><svg direction="ltr" viewBox="0 0 ${p.w} ${p.h}" style="width:100%;max-height:350px">${rect(0,0,p.w,p.h,'#ddd','')}${s.cells.map((c,i)=>rect(...c,'#7fd1a0',i+1)).join('')}${keep.map(q=>rect(q.x,q.y,q.w,q.h,q.ok?'#ffd666':'#f29b9b',q.w+'×'+q.h)).join('')}</svg><p>أخضر: المطلوب — أصفر: فضلة تتخزن — أحمر: تترمي</p>${shelfSel('to_cut').replace('المكان','مكان القطع المطلوبة')}${shelfSel('to_scrap').replace('المكان','مكان الفضلة')}${fld('chk','امسح باركود اللوح للتأكيد')}<button class="p" id="cut">أكد القص</button></div>`;$('to_cut').value=$('to_scrap').value=p.shelf;Object.assign(plan,{w,h})}
+async function act(id){
+if(id=='recv'){const w=num('w'),h=num('h'),n=num('n');
+ if(w<10||h<10)return say('المقاس بالسنتيمتر، مثلًا 225 و160');
+ if(!val('item')||!(w>0&&h>0&&n>=1&&n<=200)||!val('sh'))return say('كمل الصنف والمقاس والعدد، وضيف مكان من تبويب الأماكن');
+ const made=[];for(let i=0;i<n;i++){const p={code:uid(),item:val('item'),w,h,kind:'full',shelf:val('sh'),price:num('price')||0,supplier:val('sup'),receiver:val('rec'),date:val('date'),order:Date.now()+i,status:'in'};made.push(p)}await save('pieces',made);
+ $('out').innerHTML=made.map(label).join('');bars();say('تم استلام '+made.length+' لوح')}
+if(id=='find')find();
+if(id.startsWith('pr_'))printLabels([id.slice(3)]);
+if(id=='pra')printLabels(mine().map(p=>p.code));
+if(id.startsWith('cp_')){if(!URL0)return say('اعمل نشر للبرنامج كـ Web app الأول');
+ $('lnk').innerHTML=fld('link','لينك الصنايعي','text',URL0+'?role=worker&job='+id.slice(3));$('link').select();
+ say(document.execCommand('copy')?'اللينك اتنسخ ✅ ابعته للصنايعي':'انسخ اللينك اللي تحت بإيدك')}
+if(id=='back'){job=null;render()}
+if(id=='reload'){const d=await run('load');P=d.P;S=d.S;O=d.O;render();say('اتحدث')}
+if(id.startsWith('job_')){job=id.slice(4);spot=null;render()}
+if(id=='mkjob'){const w=num('w'),h=num('h'),n=num('n');if(!val('item')||!(w>0&&h>0&&n>=1))return say('كمل البيانات');await save('orders',{code:'O'+uid(),item:val('item'),w,h,n:Math.floor(n),status:'open',date:today()});render();say('اتبعت')}
+if(id=='approve'){const a=mine(),bad=a.filter(p=>p.checked!='y'||p.placed!='y');if(O[job].status!='review'||bad.length)return say('خطأ: لسه ناقص '+(bad.map(p=>p.code).join('، ')||'شغل عند الصنايعي'));
+ await save('orders',{...O[job],status:'ready'});render();say('تمام. خلي الصنايعي يمسح الباركود')}
+if(id.startsWith('lbl_')){const c=id.slice(4),a=stock().filter(p=>p.shelf==c);$('l_'+c).innerHTML=a.map(label).join('')||'المكان فاضي';bars()}
+if(id=='delall'||id.startsWith('del_')){
+ const used=c=>stock().some(p=>p.shelf==c),list=(id=='delall'?Object.keys(S):[id.slice(4)]).filter(c=>!used(c));
+ if(!list.length)return say('المكان فيه قطع. انقلها لمكان تاني الأول');
+ if(sure!=id){sure=id;return say('متأكد؟ هيتمسح '+list.join('، ')+'. دوس نفس الزرار تاني للتأكيد')}
+ sure='';const gone=await run('removeShelves',list);gone.forEach(c=>delete S[c]);render();say('اتمسح '+gone.length+' مكان')}
+if(id.startsWith('ren_')){const c=id.slice(4);await save('shelves',{code:c,name:val('n_'+c)});render();say('اتحفظ')}
+if(id=='adds'){const i=Math.max(0,...Object.keys(S).map(k=>+k.slice(4)||0))+1;await save('shelves',{code:'LOC-'+i,name:val('sn')});render()}
+if(id=='cut'){if(!plan)return;const{p,keep,count,w,h}=plan;
+ if(val('chk').toUpperCase()!=p.code)return say('الكود الممسوح مش مطابق. المطلوب '+p.code);
+ if(!val('worker'))return say('الكود صح. اكتب اسم العامل فوق ودوس «أكد القص»');
+ say('الكود اتمسح، بسجل القص…');
+ const base={...p,parent:p.code,cutDate:today(),worker:val('worker'),history:'',status:'in',job:job||'',placed:'',checked:''};
+ const parts=Array.from({length:count},()=>({...base,code:uid(),w,h,kind:'cut',shelf:val('to_cut')}));
+ const scraps=keep.filter(x=>x.ok).map(x=>({...base,code:uid(),w:x.w,h:x.h,kind:'scrap',shelf:val('to_scrap')}));
+ await save('pieces',[...parts,...scraps,{...p,status:'used',cutDate:today(),worker:val('worker')}],p.code);
+ const left=Math.floor(num('n')||1)-count;$('n').value=Math.max(left,1);plan=null;
+ $('out').innerHTML=`<div class="box"><b>تم القص ✅ الكود ${p.code} اتسجل.</b>${left>0?`<br>باقي ${left} قطعة: دوس «اقترح القص» تاني بعد ما تطبع.`:''}<h3>القطع المطلوبة (${parts.length})</h3>${parts.map(label).join('')}<h3>الفضلة (${scraps.length})</h3>${scraps.map(label).join('')||'مفيش'}</div>`;bars();say('تم القص ✅');if(job){await save('orders',{...O[job],worker:val('worker')});render();say('تم القص ✅')}}
+if(id.startsWith('give_')){const p=P[id.slice(5)];await save('pieces',{...p,status:'delivered',history:(p.history?p.history+' | ':'')+today()+': اتسلمت'});$('out').innerHTML=info(P[p.code]);say('اتسجل التسليم')}
+}
+document.onclick=async e=>{const b=e.target.closest('button');if(!b||busy)return;say('');if(b.dataset.t){tab=+b.dataset.t;last=null;job=null;return render()}busy=true;try{await act(b.id)}catch(x){say('حصل خطأ في الحفظ، راجع المخزون قبل ما تعيد: '+x.message)}busy=false};
+document.onkeydown=async e=>{if(e.key=='Enter'&&e.target.id=='chk'){$('cut').click();return}if(e.key!='Enter'||e.target.id!='scan'||busy)return;const c=val('scan').toUpperCase();$('scan').value='';
+ if(tab==6){busy=true;try{await jobScan(c)}catch(x){say('ما اتحفظش: '+x.message)}busy=false;return}
+ if(S[c]){if(tab==5){last=c;say('هتنقل على: '+c+' — '+S[c].name+'. صوّر القطعة')}$('out').innerHTML=table(stock().filter(p=>p.shelf==c));return}
+ let p=P[c];if(!p)return say('كود غير معروف');
+ const show=()=>{$('out').innerHTML=info(p)+label(p)+table([p]);bars()};show();
+ if(p.status!='in')return say(p.status=='delivered'?'القطعة دي اتسلمت':'القطعة دي اتقصت خلاص');
+ if(tab!=5)return say('');
+ if(!S[last])return say('صوّر باركود المكان الجديد الأول');
+ if(p.shelf==last)return say('القطعة موجودة في '+last+' فعلًا');
+ const n=S[last].name;if(n&&!/^مكان \d+$/.test(n)&&norm(n)!=norm(p.item))return say('غلط: المكان '+last+' مخصص لـ '+n+' والقطعة '+p.item);
+ const from=p.shelf,line=today()+': اتنقلت من '+from+' إلى '+last;
+ busy=true;try{p={...p,shelf:last,history:(p.history?p.history+' | ':'')+line};await save('pieces',p);show();say(line)}catch(x){say('ما اتحفظش: '+x.message)}busy=false};
+setInterval(async()=>{if(role!='boss'||tab!=6||busy||/INPUT|SELECT/.test(document.activeElement?.tagName))return;
+ try{const d=await run('load');if(busy||tab!=6||JSON.stringify(d.O)+JSON.stringify(d.P)==JSON.stringify(O)+JSON.stringify(P))return;
+    const was=O;P=d.P;S=d.S;O=d.O;render();if(Object.values(O).some(o=>o.status=='done'&&was[o.code]&&was[o.code].status!='done'))say('تم تسليم الأوردر ✅')}catch(x){}},8000);
+(async()=>{try{const d=await run('load');P=d.P;S=d.S;O=d.O;URL0=d.url;if(google.script.url)await new Promise(ok=>google.script.url.getLocation(l=>{if(l.parameter.role=='worker'){role='worker';if(O[l.parameter.job])job=l.parameter.job}ok()}));say('');render()}catch(e){say('تعذر التحميل: '+e.message)}})();
+</script><script>
+/* أماكن التسليم */
+TABS.push('التسليمات');
+const isD=c=>String(c).startsWith('DLV-'),dls=()=>Object.values(S).filter(s=>isD(s.code));
+ST.open='عند الصنايعي';ST.review=ST.ready='الصنايعي خلص ✅ — مستني يمسح مكان التسليم';
+const dName=c=>S[c]?c+' '+S[c].name:(c||'-');
+const dSel=v=>`<label>مكان التسليم<select id="dlv">${dls().map(s=>`<option value="${s.code}"${s.code==v?' selected':''}>${esc(dName(s.code))}</option>`).join('')}</select></label>`;
+const clean=()=>$('v').querySelectorAll('select:not(#dlv) option[value^="DLV-"]').forEach(x=>x.remove());
+const made=o=>Object.values(P).filter(p=>p.job==o.code&&p.kind=='cut').length;
+
+const save0=save;
+save=async(col,list,must)=>{list=[].concat(list);
+ if(col=='pieces')list.forEach(p=>{if(p.kind=='cut'&&p.status=='in'){p.placed='y';const d=O[p.job]?.dlv||($('dlv')&&val('dlv'));if(d)p.shelf=d}});
+ if(col=='orders')list.forEach(o=>{
+    if(!O[o.code]&&!('client' in o)&&$('cl')){o.client=val('cl');o.total=val('total');o.dlv=val('dlv')}});
+ return save0(col,list,must)};
+
+const find0=find;
+find=()=>{find0();clean();if($('to_cut'))$('to_cut').parentNode.style.display='none'};
+
+function delTable(list){return `<div class="x"><table><tr>${['تاريخ التسليم','العميل','الصنايعي','تاريخ القص','الصنف','المقاس','العدد','أكواد القطع','الحساب','الدفع'].map(h=>`<th>${h}</th>`).join('')}</tr>${list.map(o=>{
+ const a=Object.values(P).filter(p=>p.job==o.code&&p.kind=='cut'&&p.status=='delivered');
+ return `<tr>${[o.delivDate||o.date,o.client||'-',o.worker||'-',o.cutDate||a[0]?.cutDate||'-',o.item,o.w+' × '+o.h,o.n,a.map(p=>p.code).join('، ')].map(x=>`<td><bdi>${esc(x)}</bdi></td>`).join('')}<td><input id="tot_${o.code}" inputmode="decimal" value="${esc(o.total||'')}" style="width:90px"><button id="sv_${o.code}">حفظ</button></td><td><button class="p" id="pay_${o.code}" style="background:${o.paid=='y'?'#1e7d46':'#b3261e'}">${o.paid=='y'?'اتدفع ✅':'لسه متدفعش'}</button></td></tr>`}).join('')}</table></div>`}
+const done=()=>Object.values(O).filter(o=>o.paid!='y'&&(o.status=='done'||Object.values(P).some(p=>p.job==o.code&&p.kind=='cut'&&p.status=='delivered'))).reverse();
+function showDeliveries(){
+ const old=done().filter(o=>!S[o.dlv]);
+ $('v').innerHTML=`<div class="f">${fld('dn','اسم مكان التسليم الجديد')}</div>${btn('addd','إضافة مكان تسليم')}`+dls().map(s=>`<div class="box">${label(s)} ${btn('dd_'+s.code,'امسح المكان')}${delTable(done().filter(o=>o.dlv==s.code))}</div>`).join('')+(old.length?`<div class="box"><b>تسليمات قديمة</b>${delTable(old)}</div>`:'')}
+
+const render0=render;
+render=()=>{render0();
+ if(tab==7)return showDeliveries();
+ clean();
+ if(tab==3)dls().forEach(s=>$('del_'+s.code)?.closest('.box').remove());
+ if(tab==1||(tab==6&&!job&&role=='boss'))$('v').querySelector('.f').insertAdjacentHTML('beforeend',fld('cl','اسم العميل')+fld('total','الحساب (جنيه)','number')+dSel())};
+
+const jobs0=jobs;
+jobs=v=>{const o=O[job];
+ if(!o)return jobs0(v);
+ const head=btn('back','رجوع')+`<h3>${esc(o.item)} — ${o.w}×${o.h} عدد ${o.n}</h3>`;
+ if(o.status=='cancelled')return v.innerHTML=head+'<h3>الأوردر ده اتلغى</h3>';
+ if(o.status=='done')return v.innerHTML=head+`<div class="box" style="background:#1e7d46;color:#fff">تم التسليم ✅ في ${esc(dName(o.dlv))}</div>`;
+ if(role=='worker'&&made(o)<o.n){jobs0(v);return}
+ if(role=='boss')return v.innerHTML=head+`<p>${progress(o)}</p><p><b>${made(o)>=o.n?ST.review:ST.open}</b></p>${dSel(o.dlv)}${btn('setdlv','حفظ مكان التسليم')}`;
+ const sc=mine().filter(p=>p.kind=='scrap');
+ v.innerHTML=head+`<h3>خلصت القص ✅</h3><p>الزق الأكواد. للفضلة امسح مكانها وبعدين الفضلة، وفي الآخر امسح مكان التسليم: <b>${esc(o.dlv?dName(o.dlv):'المدير لسه ما حددهوش')}</b></p>${btn('pra','اطبع الكل')}${fld('scan','الباركود')}`+sc.map(p=>`<div class="box">${p.placed=='y'?'✅':'❌'} ${label(p)}</div>`).join('')};
+
+jobScan=async c=>{const o=O[job];
+ if(role!='worker'||o.status=='done'||o.status=='cancelled'||made(o)<o.n)return say('مش وقت المسح دلوقتي');
+ if(isD(c)){
+    if(c!=o.dlv)return say('غلط: مكان التسليم المطلوب '+dName(o.dlv));
+    const a=mine();
+    if(a.some(p=>p.kind=='scrap'&&p.placed!='y'))return say('رجّع الفضلة أماكنها الأول');
+    const cutDate=a.find(p=>p.kind=='cut')?.cutDate||today();
+    await save('pieces',a.map(p=>p.kind=='cut'?{...p,status:'delivered',shelf:c}:p));
+    await save('orders',{...o,status:'done',cutDate,delivDate:today()});
+    render();return say('تم التسليم ✅')}
+ if(S[c]){spot=c;return say('المكان: '+c+'. امسح الفضلة')}
+ const p=mine().find(p=>p.code==c&&p.kind=='scrap');
+ if(!p)return say('امسح الفضلة أو مكان التسليم');
+ if(spot!=p.shelf)return say('امسح مكان الفضلة '+p.shelf+' الأول');
+ await save('pieces',{...p,placed:'y'});render();say('تمام ✅')};
+
+const act0=act;
+act=async id=>{
+ if(id=='addd'){if(!val('dn'))return say('اكتب اسم المكان');
+    const i=Math.max(0,...dls().map(s=>+s.code.slice(4)||0))+1;
+    await save('shelves',{code:'DLV-'+i,name:val('dn')});return showDeliveries()}
+ if(id.startsWith('dd_')){const c=id.slice(3);
+    if(Object.values(O).some(o=>o.dlv==c&&o.status!='done'&&o.status!='cancelled'))return say('فيه أوردر شغال على المكان ده');
+    if(sure!=id){sure=id;return say('دوس تاني للتأكيد')}
+    sure='';const gone=await run('removeShelves',[c]);gone.forEach(x=>delete S[x]);showDeliveries();return say(gone.length?'اتمسح':'المكان فيه قطع')}
+ if(id=='setdlv'){if(!val('dlv'))return say('ضيف مكان تسليم من تبويب التسليمات');
+    await save('orders',{...O[job],dlv:val('dlv')});const a=mine().filter(p=>p.kind=='cut');if(a.length)await save('pieces',a);return say('اتحفظ')}
+ if(id.startsWith('pay_')||id.startsWith('sv_')){const c=id.slice(id.indexOf('_')+1),o=O[c];
+    await save('orders',{...o,total:val('tot_'+c),paid:id[0]=='p'?(o.paid=='y'?'':'y'):o.paid||''});showDeliveries();return say('اتحفظ')}
+ if(id.startsWith('cx_')){const o=O[id.slice(3)],a=Object.values(P).filter(p=>p.job==o.code&&p.kind=='cut'&&p.status=='in');
+    if(sure!=id){sure=id;return say('متأكد من إلغاء الأوردر؟'+(a.length?' القطع المقصوصة ('+a.length+') هتتحول فضلة.':'')+' دوس تاني للتأكيد')}
+    sure='';const first=Object.keys(S).find(k=>!isD(k));
+    const back=a.map(p=>({...p,kind:'scrap',job:'',shelf:P[p.parent]?.shelf||first}));
+    if(back.length)await save('pieces',back);
+    await save('orders',{...o,status:'cancelled'});render();
+    return say('الأوردر اتلغى'+(back.length?' — رجّع: '+back.map(p=>p.code+' في '+p.shelf).join('، '):''))}
+ if((id=='mkjob'||(id=='cut'&&!job))&&!val('dlv'))return say('ضيف مكان تسليم من تبويب التسليمات الأول');
+ if(id=='delall'){const keep=dls();keep.forEach(s=>delete S[s.code]);
+    try{await act0(id)}finally{keep.forEach(s=>S[s.code]=s)}return}
+ if(id!='cut'||job)return act0(id);
+ const before=new Set(Object.keys(P));
+ await act0(id);
+ const a=Object.values(P).filter(p=>p.kind=='cut'&&!before.has(p.code));
+ if(!a.length)return;
+ const box=$('cl'),prev=O[box.dataset.o];
+ const o=prev?{...prev,n:prev.n+a.length}:{code:'O'+uid(),item:a[0].item,w:a[0].w,h:a[0].h,n:a.length,status:'done',worker:a[0].worker,client:val('cl'),total:val('total'),dlv:val('dlv'),date:today(),cutDate:today(),delivDate:today()};
+ await save('orders',o);
+ await save('pieces',a.map(p=>({...p,job:o.code,status:'delivered'})));
+ box.dataset.o=$('out').textContent.includes('باقي')?o.code:''};
+
+const key0=document.onkeydown;
+document.onkeydown=e=>{
+ if(e.key=='Enter'&&e.target.id=='scan'&&(tab==4||tab==5)){const c=val('scan').toUpperCase();
+    if(isD(c)&&S[c]){$('scan').value='';if(tab==5)return say('ده مكان تسليم، مش مكان تخزين');
+      $('out').innerHTML=delTable(done().filter(o=>o.dlv==c));return}}
+ return key0(e)};
+</script>
+<script>
+/* خطوات الصنايعي */
+let W={},sel=null;
+const inC=()=>mine().filter(p=>p.kind=='cut'),inS=()=>mine().filter(p=>p.kind=='scrap'&&p.placed!='y');
+const gone=o=>Object.values(P).filter(p=>p.job==o.code&&p.kind=='cut'&&p.status=='delivered');
+const nextStep=o=>planAll(stock().filter(p=>p.kind!='cut'&&norm(p.item)==norm(o.item)),o.w,o.h,0,0,o.n-made(o)).steps[0];
+const keepIt=(o,q)=>Math.min(q.w,q.h)>=Math.min(o.m1??5,o.m2??10)&&Math.max(q.w,q.h)>=Math.max(o.m1??5,o.m2??10);
+const sizes=a=>a.map(q=>`<bdi dir="ltr">${q.w} × ${q.h}</bdi>`).join('، ')||'مفيش';
+function drawing(o,s){const p=s.p,r=(x,y,w,h,c,t)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" stroke="#000" vector-effect="non-scaling-stroke"/><text x="${x+w/2}" y="${y+h/2}" font-size="${p.w/32}" text-anchor="middle" fill="#000">${t}</text>`;
+ return `<svg direction="ltr" viewBox="0 0 ${p.w} ${p.h}" style="width:100%;max-height:350px">${r(0,0,p.w,p.h,'#ddd','')}${s.cells.map((c,i)=>r(...c,'#7fd1a0',i+1)).join('')}${s.keep.map(q=>r(q.x,q.y,q.w,q.h,keepIt(o,q)?'#ffd666':'#f29b9b',q.w+'×'+q.h)).join('')}</svg>`}
+
+const jobsP=jobs;
+jobs=v=>{const o=O[job];
+ if(!o||o.status=='done'||o.status=='cancelled')return jobsP(v);
+ const head=btn('back','رجوع')+`<h3>${esc(o.item)} — ${o.w}×${o.h} عدد ${o.n}</h3>`,pend=inC().length+inS().length,end=!pend&&made(o)>=o.n;
+ if(role=='boss')return v.innerHTML=head+`<p>الصنايعي: <b>${esc(o.worker||'لسه ما بدأش')}</b> — اتقص ${made(o)} من ${o.n} — اتحط في التسليمات ${gone(o).length}</p>${gone(o).map(p=>`<div>✅ ${p.code} في ${esc(dName(p.shelf))}</div>`).join('')}`+(end?`<p><b>الصنايعي خلص. خليه يمسح الكود ده:</b></p><div class="lb" style="width:220px">${qr(o.code)}<br>${o.code}</div>`:`<p>الصنايعي يمسح الكود ده بكاميرا الموبايل عشان يفتح الأوردر:</p>${URL0?`<div class="lb" style="width:240px">${qr(URL0+'?role=worker&job='+o.code)}</div>`:'<p>اعمل نشر للبرنامج كـ Web app الأول</p>'}`)+dSel(o.dlv)+btn('setdlv','حفظ مكان التسليم');
+ if(!o.dlv)return v.innerHTML=head+'<p>المدير لسه ما حددش مكان التسليم</p>';
+ const scan=fld('scan','امسح الباركود');
+ if(pend){const c=inC(),s=inS();return v.innerHTML=head+btn('pra','اطبع الأكواد')+(s.length?`<div class="box">امسح الفضلة وبعدها المكان اللي تحب تحطها فيه (ماعدا التسليمات)${s.map(p=>'<br>'+label(p)).join('')}</div>`:'')+(c.length?`<div class="box">حط القطع المطلوبة (${c.length}) في <b>${esc(dName(o.dlv))}</b> وامسح باركود المكان${c.map(label).join('')}</div>`:'')+scan}
+ if(end)return v.innerHTML=head+'<h3>خلصت ✅ روح للمدير اعمل سكان للكود اللي عنده</h3>'+scan;
+ const s=nextStep(o);
+ if(!s)return v.innerHTML=head+'<p>مفيش لوح أو فضلة تكفي. بلغ المدير.</p>';
+ if(W.code!=s.p.code)W={code:s.p.code,ph:0};
+ const p=s.p,where=`<b>${esc(p.shelf)} ${esc(S[p.shelf]?.name||'')}</b>`;
+ v.innerHTML=head+(W.ph==0?`<div class="box">روح للمكان ${where} وامسح باركود المكان</div>${scan}`:W.ph==1?`<div class="box">هتقص ${s.count} قطعة من ${p.kind=='full'?'اللوح':'الفضلة'} <b>${p.code}</b> (<bdi dir="ltr">${p.w} × ${p.h}</bdi>). امسح الباركود بتاعها</div>${scan}`:`<div class="box">${drawing(o,s)}<p>المطلوب: ${s.count} قطعة<br>فضلة تتخزن: ${sizes(s.keep.filter(q=>keepIt(o,q)))}<br><b style="color:#d33">هتترمي: ${sizes(s.keep.filter(q=>!keepIt(o,q)))}</b></p>${fld('worker','اسم الصنايعي','text',o.worker||'')}${btn('wcut','قصيت ✅')}</div>`)};
+
+async function after(o){if(!inC().length&&!inS().length&&made(o)>=o.n)await save('orders',{...O[job],status:'review'});render()}
+jobScan=async c=>{const o=O[job];
+ if(role!='worker'||o.status=='done'||o.status=='cancelled')return say('مش وقت المسح دلوقتي');
+ const cut=inC(),scr=inS();
+ if(cut.length||scr.length){
+    if(isD(c)){if(sel)return say('مينفعش تحط الفضلة دي في مكان التسليمات');
+      if(c!=o.dlv)return say('غلط: مكان التسليم المطلوب '+dName(o.dlv));
+      if(!cut.length)return say('مينفعش تحط الفضلة في مكان التسليمات');
+      await save('pieces',cut.map(p=>({...p,status:'delivered',shelf:c})));await after(o);return say('القطع اتحطت في التسليمات ✅')}
+    if(S[c]){const p=scr.find(x=>x.code==sel);if(!p)return say('امسح باركود الفضلة الأول');
+      await save('pieces',{...p,shelf:c,placed:'y'});sel=null;await after(o);return say('الفضلة اتحطت في '+c+' ✅')}
+    if(scr.some(p=>p.code==c)){sel=c;return say('امسح المكان اللي هتحط فيه الفضلة')}
+    return say('الكود ده مش المطلوب دلوقتي')}
+ if(made(o)>=o.n){if(c!=o.code)return say('امسح الكود اللي عند المدير');
+    await save('orders',{...o,status:'done',cutDate:today(),delivDate:today()});render();return say('تم تسليم الأوردر ✅')}
+ const s=nextStep(o);if(!s)return;
+ const want=W.ph==0?s.p.shelf:s.p.code;
+ if(W.ph>1||c!=want)return say(W.ph>1?'دوس «قصيت» الأول':'غلط، المطلوب '+want);
+ W.ph++;render();say('تمام ✅')};
+
+const actP=act;
+act=async id=>{
+ if(id!='wcut')return actP(id);
+ const o=O[job],s=nextStep(o),who=val('worker');
+ if(!s||W.ph!=2||s.p.code!=W.code)return render();
+ if(!who)return say('اكتب اسمك');
+ const p=s.p,base={...p,parent:p.code,cutDate:today(),worker:who,history:'',status:'in',job,placed:'',checked:''};
+ const parts=Array.from({length:s.count},()=>({...base,code:uid(),w:o.w,h:o.h,kind:'cut',shelf:o.dlv}));
+ const rest=s.keep.filter(q=>keepIt(o,q)).map(q=>({...base,code:uid(),w:q.w,h:q.h,kind:'scrap',shelf:p.shelf}));
+ await save('pieces',[...parts,...rest,{...p,status:'used',cutDate:today(),worker:who}],p.code);
+ await save('orders',{...o,worker:who});W={};sel=null;render();say('اطبع الأكواد والزقها')};
+
+const renderP=render;
+render=()=>{renderP();if(tab==6&&!job&&role=='boss')$('v').querySelector('.f').insertAdjacentHTML('beforeend',fld('m1','ارمي الفضلة الأصغر من (ضلع)','number',5)+fld('m2','× (الضلع التاني)','number',10))};
+const saveP=save;
+save=async(col,list,must)=>{list=[].concat(list);
+ if(col=='orders'&&$('m1'))list.forEach(o=>{if(!O[o.code]&&o.status=='open'){o.m1=num('m1')||0;o.m2=num('m2')||0}});
+ return saveP(col,list,must)};
+</script><script>
+/* اختيار الصنف من المخزن وتنبيه المدير */
+const raw=item=>stock().filter(p=>p.kind!='cut'&&norm(p.item)==norm(item));
+const short=o=>planAll(raw(o.item),o.w,o.h,0,0,o.n-made(o)).missing;
+const have=item=>raw(item).map(p=>p.w+'×'+p.h).join('، ')||'مفيش';
+const itemSel=()=>{const m=new Map();stock().filter(p=>p.kind!='cut').forEach(p=>{const k=norm(p.item),x=m.get(k)||{name:p.item,n:0};x.n++;m.set(k,x)});
+ return `<select id="item"><option value="">${m.size?'اختار الصنف':'المخزن فاضي'}</option>${[...m.values()].map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${x.n} لوح/فضلة)</option>`).join('')}</select>`};
+const warn=o=>`<div class="box" style="background:#b3261e;color:#fff">⚠️ ${esc(o.item)} ${o.w}×${o.h}: ناقص ${short(o)} قطعة، مفيش لوح أو فضلة تكفي. المتاح: <bdi>${have(o.item)}</bdi></div>`;
+
+const renderS=render;
+render=()=>{renderS();
+ if($('item')&&(tab==1||(tab==6&&!job&&role=='boss')))$('item').outerHTML=itemSel();
+ if(tab==6&&!job&&role=='boss')$('v').insertAdjacentHTML('afterbegin',Object.values(O).filter(o=>o.status=='open'&&made(o)<o.n&&short(o)).map(warn).join(''))};
+
+const jobsS=jobs;
+jobs=v=>{jobsS(v);const o=O[job];
+ if(o&&role=='boss'&&o.status=='open'&&made(o)<o.n&&short(o))v.insertAdjacentHTML('afterbegin',warn(o))};
+
+const actS=act;
+act=async id=>{
+ if(id=='mkjob'){const o={code:'?',item:val('item'),w:num('w'),h:num('h'),n:Math.floor(num('n'))};
+    if(!o.item)return say('اختار الصنف من القايمة');
+    if(o.w>0&&o.h>0&&o.n>=1&&short(o))return say('⚠️ الأوردر ما اتبعتش: ناقص '+short(o)+' قطعة. المتاح من '+o.item+': '+have(o.item))}
+ return actS(id)};
+</script><script>
+/* حركة الأوردر بالوقت */
+const BUF=[];let waste='';
+const ev=x=>({t:new Date().toLocaleString('en-GB'),by:role=='boss'?'المدير':(O[job]?.worker||'الصنايعي'),x});
+const kn=p=>p.kind=='full'?'لوح':'فضلة',desc=p=>`${p.code} (${p.w}×${p.h})`;
+const saveL=save;
+save=async(col,list,must)=>{list=[].concat(list);
+ if(col=='orders')list=list.map(o=>{const old=O[o.code],a=[];
+    if(!old)a.push(ev(`اتعمل الأوردر: ${o.item} ${o.w}×${o.h} عدد ${o.n}`),...BUF.splice(0));
+    else{if(o.status!=old.status)a.push(ev({review:'الصنايعي خلص القص',done:'الأوردر اتسلم واتقفل',cancelled:'الأوردر اتلغى'}[o.status]||o.status));
+      if((o.paid||'')!=(old.paid||''))a.push(ev(o.paid=='y'?'اتسجل إن الحساب اتدفع — اتشال من مكان التسليم':'اتسجل إن الحساب لسه متدفعش'));
+      if((o.total||'')!=(old.total||''))a.push(ev('الحساب اتغير لـ '+o.total));
+      if(o.dlv!=old.dlv)a.push(ev('مكان التسليم اتغير لـ '+dName(o.dlv)))}
+    return {...o,log:[...(old?.log||[]),...a]}});
+ if(col!='pieces')return saveL(col,list,must);
+ const olds=list.map(p=>P[p.code]&&{...P[p.code]});
+ await saveL(col,list,must);
+ const a=[],down=[];let j=job;
+ list.forEach((p,i)=>{const o=olds[i];if(!o)return;j=j||p.job;
+    if(p.status=='used'&&o.status=='in'){const kids=list.filter(k=>k.parent==p.code&&k.code!=p.code),c=kids.filter(k=>k.kind=='cut'),s=kids.filter(k=>k.kind=='scrap');j=c[0]?.job||j;
+      a.push(ev(`قص من ${kn(o)} ${desc(o)} من مكان ${o.shelf} — طلع ${c.length} قطعة: ${c.map(desc).join('، ')} ${s.length?' — فضلة: '+s.map(desc).join('، '):''}${waste?' — هالك: '+waste:''}`))}
+    else if(p.kind=='cut'&&o.status=='in'&&p.status=='delivered')down.push(p);
+    else if(p.kind=='scrap'&&p.placed=='y'&&o.placed!='y')a.push(ev(`الفضلة ${desc(p)} اتحطت في ${p.shelf}`))});
+ if(down.length){j=down[0].job||j;a.push(ev(`اتحط في التسليمات ${dName(down[0].shelf)}: ${down.map(desc).join('، ')}`))}
+ if(!a.length)return;
+ if(O[j])await saveL('orders',{...O[j],log:[...(O[j].log||[]),...a]});else BUF.push(...a)};
+
+const scanL=jobScan;
+jobScan=async c=>{const ph=W.ph,code=W.code;await scanL(c);
+ if(code&&W.code==code&&W.ph==ph+1)await saveL('orders',{...O[job],log:[...(O[job].log||[]),ev(W.ph==1?'مسح مكان التخزين '+c:'مسح اللوح/الفضلة '+c)]})};
+
+const actL=act;
+act=async id=>{if(id=='wcut'){const o=O[job],s=nextStep(o);waste=s?s.keep.filter(q=>!keepIt(o,q)).map(q=>q.w+' في '+q.h).join('، '):''}
+ try{await actL(id)}finally{waste=''}};
+
+const moves=()=>'<h3>حركة الأوردرات</h3>'+Object.values(O).reverse().map(o=>{
+ const src={};Object.values(P).filter(p=>p.job==o.code&&p.kind=='cut').forEach(p=>src[p.parent]=(src[p.parent]||0)+1);
+ const from=Object.entries(src).map(([c,n])=>`${P[c]?kn(P[c])+' '+desc(P[c]):c}: ${n} قطعة`).join(' | ');
+ return `<details class="box"><summary><b>${esc(o.item)} ${o.w}×${o.h} عدد ${o.n}</b> — ${esc(o.client||'-')} — ${esc(o.date)}</summary><p>القطع خرجت من: <bdi>${esc(from||'لسه ما اتقصش')}</bdi></p><div class="x"><table><tr><th>الوقت</th><th>مين</th><th>الحركة</th></tr>${(o.log||[]).map(l=>`<tr><td><bdi dir="ltr">${esc(l.t)}</bdi></td><td>${esc(l.by)}</td><td style="white-space:normal"><bdi>${esc(l.x)}</bdi></td></tr>`).join('')}</table></div></details>`}).join('');
+const showL=showDeliveries;
+showDeliveries=()=>{showL();$('v').insertAdjacentHTML('beforeend',btn('reload','🔄 تحديث')+moves())};
+</script><script>
+/* المدفوع يتشال من مكان التسليم */
+const paidList=()=>Object.values(O).filter(o=>o.paid=='y').reverse();
+const showP=showDeliveries;
+showDeliveries=()=>{showP();$('v').insertAdjacentHTML('beforeend',`<details class="box"><summary><b>الأوردرات المدفوعة (${paidList().length})</b></summary>${delTable(paidList())}</details>`)};
+const actP2=act;
+act=async id=>{
+ if(id.startsWith('pay_')&&O[id.slice(4)].paid!='y'){
+    if(sure!=id){sure=id;return say('الأوردر هيتشال من مكان التسليم. دوس تاني للتأكيد')}
+    sure=''}
+ return actP2(id)};
+</script><script>
+/* قصة كل قطعة من أول اللوح */
+const now=()=>new Date().toLocaleString('en-GB'),sz=p=>`${p.w} في ${p.h}`;
+const cutFrom=c=>{const a=Object.values(P).filter(k=>k.parent==c&&k.kind=='cut');return a.length?` مقاس ${sz(a[0])} (عدد ${a.length})`:''};
+const root=p=>`أصل: لوح ${p.code} (${p.item}) مقاسه ${sz(p)}، استلام ${p.date||'-'}، المورد ${p.supplier||'-'}، المستلم ${p.receiver||'-'}`;
+function life(p){const h=p.history?p.history.split(' | '):[];
+ if(h[0]?.startsWith('أصل:'))return h;
+ const src=P[p.parent];
+ return[...(src?[...life(src),`${p.cutDate||'-'}: اتقص من ${src.kind=='full'?'اللوح':'الفضلة'} ${src.code} (${sz(src)}) بإيد ${p.worker||'-'}${cutFrom(src.code)} — واتبقى منه مقاس ${sz(p)}`]:[root(p)]),...h]}
+const saveH=save;
+save=async(col,list,must)=>{list=[].concat(list);
+ if(col=='pieces'){const t=now();list.forEach(p=>{const o=P[p.code];
+    if(!o){if(p.kind=='full')p.history=`${root(p)}، اتسجل ${t}`;return}
+    if(p.status=='used'&&o.status=='in'){const kids=list.filter(k=>k.parent==p.code&&k.code!=p.code),cuts=kids.filter(k=>k.kind=='cut');
+      const client=O[cuts[0]?.job]?.client||($('cl')?val('cl'):'')||'-',before=life(o);
+      const what=cuts.length?`اتقص منها مقاس ${sz(cuts[0])} (عدد ${cuts.length})`:'اتقصت';
+      const thrown=job?waste:(plan?.keep||[]).filter(q=>!q.ok).map(q=>q.w+' في '+q.h).join('، ');
+      kids.forEach(k=>k.history=[...before,`${t}: ${p.worker||'-'} قص من ${p.kind=='full'?'اللوح':'الفضلة'} ${p.code} (${sz(p)}) لشغل ${client} — ${what}${k.kind=='scrap'?` — وبقيت مقاسها ${sz(k)} (${k.code})`:''}${thrown?` — اترمى منها: ${thrown}`:''}`].join(' | '))}
+    else if(p.kind=='scrap'&&p.status=='in'&&p.placed=='y'&&o.placed!='y')p.history=[...life(p),`${t}: اتحطت في ${p.shelf} ${S[p.shelf]?.name||''}`].join(' | ');
+    else if(p.status=='in'&&p.kind!='cut'&&p.shelf!=o.shelf){const h=life(p).filter(x=>!x.startsWith(today()+': اتنقلت'));p.history=[...h,`${t}: اتنقلت من ${o.shelf} إلى ${p.shelf}`].join(' | ')}})}
+ return saveH(col,list,must)};
+const story=p=>`<details><summary><b>${p.code}</b> — ${esc(p.item)} — مقاسها دلوقتي <bdi dir="ltr">${p.w} × ${p.h}</bdi></summary><ol>${life(p).map(x=>`<li><bdi>${esc(x)}</bdi></li>`).join('')}</ol></details>`;
+const renderH=render;
+render=()=>{renderH();if(tab==3)Object.keys(S).forEach(c=>{const a=stock().filter(p=>p.shelf==c&&p.kind!='cut');
+ if(a.length)$('l_'+c)?.insertAdjacentHTML('beforebegin',`<div style="margin-top:8px"><b>حركة القطع (دوس على الكود):</b>${a.map(story).join('')}</div>`)})};
+</script><script>
+/* مسح ورا بعضه: الفضلة، مكانها، القطع بالترتيب، مكان التسليم */
+let got=[],pick=[],stream=null,noCam=false,lastQ='',lastT=0;
+const pending=()=>{const o=O[job];return role=='worker'&&o&&o.status!='done'&&o.status!='cancelled'&&(inC().length+inS().length)>0};
+const nextMsg=()=>{const o=O[job],s=inS(),c=inC();
+ if(s.length){const left=s.filter(p=>!pick.includes(p.code));return left.length?`امسح كود الفضلة (فاضل ${left.length})`:`امسح كود مكان تخزين الفضلة${o.sl?': '+o.sl:''}`}
+ const i=c.findIndex(p=>!got.includes(p.code));return i>=0?`امسح القطعة رقم ${i+1} من ${c.length}: ${c[i].code}`:'امسح كود مكان التسليم: '+dName(o.dlv)};
+const scanQ=jobScan;
+jobScan=async c=>{if(!pending())return scanQ(c);
+ const o=O[job],s=inS(),cut=inC();
+ if(s.length){
+    if(s.some(p=>p.code==c)){if(!pick.includes(c))pick.push(c);render();return say('تمام ✅ '+c)}
+    if(isD(c))return say('مينفعش تحط الفضلة في مكان التسليمات');
+    if(!S[c]||s.some(p=>!pick.includes(p.code)))return say(nextMsg());
+    if(o.sl&&c!=o.sl)return say('غلط: الفضلة تتخزن في '+o.sl);
+    await save('pieces',s.map(p=>({...p,shelf:c,placed:'y'})));pick=[];await after(o);return say('الفضلة اتخزنت في '+c+' ✅')}
+ const next=cut.find(p=>!got.includes(p.code));
+ if(next){if(c!=next.code)return say('غلط. '+nextMsg());got.push(c);render();return say('تمام ✅ '+c)}
+ if(c!=o.dlv)return say('غلط. '+nextMsg());
+ await save('pieces',cut.map(p=>({...p,status:'delivered',shelf:c})));got=[];await after(o);say('كله تمام وفي الأماكن المظبوطة ✅')};
+
+const jobsQ=jobs;
+jobs=v=>{if(!pending()){jobsQ(v);const o=O[job];
+    if(o&&role=='worker'&&o.status!='done'&&made(o)>=o.n)v.insertAdjacentHTML('afterbegin','<div class="box" style="background:#1e7d46;color:#fff">كله تمام وفي الأماكن المظبوطة ✅</div>');return}
+ const o=O[job],c=inC(),s=inS();
+ v.innerHTML=btn('back','رجوع')+`<h3>${esc(o.item)} — ${o.w}×${o.h} عدد ${o.n}</h3>`+btn('pra','اطبع الأكواد')+`<div class="box" style="font-size:18px"><b>${esc(nextMsg())}</b></div>${fld('scan','الباركود')}`+s.map(p=>`<div class="box">${pick.includes(p.code)?'✅':'⬜'} ${label(p)}</div>`).join('')+c.map((p,i)=>`<div class="box">${got.includes(p.code)?'✅':'⬜'} رقم ${i+1} ${label(p)}</div>`).join('')};
+
+const camOn=()=>role=='worker'&&job&&O[job]&&O[job].status!='done'&&O[job].status!='cancelled';
+const camStop=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;$('cambox')?.remove()};
+async function camStart(){if(stream||noCam)return;noCam=true;
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(x){return}
+ noCam=false;const v=document.createElement('video');v.id='cambox';v.muted=true;v.playsInline=true;v.srcObject=stream;v.style.cssText='width:100%;max-height:40vh;background:#000';$('v').before(v);await v.play();
+ while(stream){await new Promise(r=>setTimeout(r,400));if(!camOn())return camStop();if(busy)continue;
+    try{const c=(await readCode(v)).toUpperCase();if(c==lastQ&&Date.now()-lastT<4000){lastT=Date.now();continue}
+      lastQ=c;lastT=Date.now();busy=true;try{await jobScan(c);navigator.vibrate?.(150)}catch(x){say('ما اتحفظش: '+x.message)}busy=false}catch(x){}}}
+const renderQ=render;
+render=()=>{renderQ();if(camOn())camStart();else camStop();
+ if(tab==6&&!job&&role=='boss')$('v').querySelector('.f').insertAdjacentHTML('beforeend',`<label>مكان تخزين الفضلة<select id="sloc"><option value="">الصنايعي يختار</option>${Object.keys(S).filter(k=>!isD(k)).map(k=>`<option value="${k}">${k} ${esc(S[k].name)}</option>`).join('')}</select></label>`)};
+const saveQ=save;
+save=async(col,list,must)=>{list=[].concat(list);
+ if(col=='orders'&&$('sloc'))list.forEach(o=>{if(!O[o.code]&&o.status=='open')o.sl=val('sloc')});
+ return saveQ(col,list,must)};
+</script><script>
+/* اكتب المكان اللي خرج منه اللوح أو الفضلة */
+const lifeK=life,place=c=>{const s=P[c]?.shelf;return s?`${s}${S[s]?.name?' ('+S[s].name+')':''}`:''};
+life=p=>lifeK(p).map(x=>{if(x.includes('من مكان'))return x;
+ if(x.startsWith('أصل:')){const at=place(x.match(/^أصل: لوح (\S+)/)?.[1]);return at?`${x} — طلع من مكان ${at}`:x}
+ return x.replace(/قص من (?:اللوح|الفضلة) (\S+) \([^)]*\)/,(m,c)=>place(c)?`${m} من مكان ${place(c)}`:m)});
+</script><script>
+/* ترتيب القطع جوه المكان: رقم 1 هي الأكبر (ورا خالص) */
+let note='';
+const inPlace=p=>p.status=='in'&&p.kind!='cut'&&!(p.kind=='scrap'&&p.job&&p.placed!='y');
+function ranks(){const by={},r={};Object.values(P).filter(inPlace).forEach(p=>(by[p.shelf]??=[]).push(p));
+ for(const s in by)by[s].sort((a,b)=>(b.kind=='full')-(a.kind=='full')||(a.kind=='full'?0:b.w*b.h-a.w*a.h)||(a.at||a.order||0)-(b.at||b.order||0)).forEach((p,i)=>r[p.code]={s,i:i+1,n:by[s].length});return r}
+const rankTxt=c=>{const x=ranks()[c];return x?`ترتيبها رقم ${x.i} من ${x.n} في ${x.s}`:''};
+const saveR=save;
+save=async(col,list,must)=>{if(col!='pieces')return saveR(col,list,must);
+ list=[].concat(list);const a=ranks();await saveR(col,list,must);const b=ranks(),t=now(),lines={};
+ for(const c in b){const o=a[c],x=b[c];
+    if(!o||o.s!=x.s){lines[c]=`${t}: دخلت ${x.s} وترتيبها رقم ${x.i}`;if(list.some(p=>p.code==c&&p.kind=='scrap'))note+=`حط الفضلة ${c} في ${x.s} رقم ${x.i} (رقم 1 ورا خالص). `}
+    else if(o.i!=x.i)lines[c]=`${t}: ترتيبها في ${x.s} بقى رقم ${x.i} بعد ما كان رقم ${o.i}`}
+ if(!Object.keys(lines).length)return;
+ const fresh=(await run('load')).P;
+ const up=Object.keys(lines).map(c=>fresh[c]).filter(f=>f&&f.status=='in'&&f.shelf==b[f.code].s).map(f=>({...f,history:(f.history?f.history+' | ':'')+lines[f.code]}));
+ if(up.length)await saveR('pieces',up)};
+
+const jobsR=jobs;
+jobs=v=>{jobsR(v);const o=O[job];if(!o||role!='worker'||o.status=='done'||o.status=='cancelled')return;
+ if(!inC().length&&!inS().length&&made(o)<o.n){const s=nextStep(o);
+    if(s)v.insertAdjacentHTML('afterbegin',`<div class="box" style="font-size:18px"><b>${s.p.code}: ${rankTxt(s.p.code)}</b></div>`)}
+ if(note)v.insertAdjacentHTML('afterbegin',`<div class="box" style="background:#ffd666;color:#000;font-size:18px"><b>${note}</b></div>`)};
+const actR=act;
+act=async id=>{if(id=='wcut'||id=='back'||id.startsWith('job_'))note='';return actR(id)};
+
+const renderR=render;
+render=()=>{renderR();if(tab!=3)return;const r=ranks();
+ Object.keys(S).forEach(c=>{const a=stock().filter(p=>p.shelf==c&&r[p.code]).sort((x,y)=>r[x.code].i-r[y.code].i);
+    if(a.length)$('l_'+c)?.insertAdjacentHTML('beforebegin',`<div style="margin-top:8px"><b>الترتيب (رقم 1 ورا خالص):</b>${a.map(p=>`<div>${r[p.code].i}. <bdi>${p.code}</bdi> — <bdi dir="ltr">${p.w} × ${p.h}</bdi></div>`).join('')}</div>`)})};
+const keyR=document.onkeydown;
+document.onkeydown=async e=>{const c=e.key=='Enter'&&e.target.id=='scan'&&tab==4?val('scan').toUpperCase():'';
+ await keyR(e);if(c&&rankTxt(c))$('out').insertAdjacentHTML('afterbegin',`<div class="box"><b>${rankTxt(c)}</b></div>`)};
+</script><script>
+/* أكواد القص تتطبع من عند المدير */
+let queue=[],lastPr=[],auto=false,printing=false;
+try{auto=localStorage.getItem('autoPrint')=='1'}catch(x){}
+const bar=document.createElement('div');$('v').before(bar);
+const toPrint=d=>Object.values(d.O).filter(o=>o.status!='done'&&o.status!='cancelled').map(o=>({o,list:Object.values(d.P).filter(p=>p.job==o.code&&p.status=='in'&&!(o.pr||[]).includes(p.code))})).filter(x=>x.list.length);
+function drawBar(){bar.innerHTML=role!='boss'?'':`<div class="box"><label><input type="checkbox" id="autop" style="width:auto"${auto?' checked':''}> اطبع الأكواد لوحدها</label> ${lastPr.length?btn('again','اطبع آخر أكواد تاني'):''}${queue.map(x=>'<br>'+btn('prj_'+x.o.code,`🖨️ ${esc(x.list[0].worker||'')} قص — اطبع ${x.list.length} كود (${esc(x.o.item)} ${x.o.w}×${x.o.h})`)).join('')}</div>`}
+bar.onchange=e=>{auto=e.target.checked;try{localStorage.setItem('autoPrint',auto?'1':'0')}catch(x){}check()};
+async function printJob(code){const x=queue.find(q=>q.o.code==code);if(!x||printing)return;printing=true;
+ try{x.list.forEach(p=>P[p.code]=p);lastPr=x.list.map(p=>p.code);printLabels(lastPr);
+    queue=queue.filter(q=>q!=x);drawBar();
+    const f=(await run('load')).O[code];O[code]=f;
+    await save('orders',{...f,pr:[...(f.pr||[]),...lastPr]})}finally{printing=false}}
+async function check(){if(role!='boss'||printing)return;
+ try{queue=toPrint(await run('load'));drawBar();if(auto&&queue.length)await printJob(queue[0].o.code)}catch(x){}}
+setInterval(check,6000);
+const actY=act;
+act=async id=>{if(id.startsWith('prj_'))return printJob(id.slice(4));if(id=='again')return printLabels(lastPr);return actY(id)};
+const jobsY=jobs;
+jobs=v=>{jobsY(v);if(role=='worker'&&O[job]&&inC().length+inS().length)v.insertAdjacentHTML('afterbegin','<div class="box">استنى الأكواد من الطابعة، الزقها على الإزاز وبعدين امسح</div>')};
+</script><script>
+/* شيل الأوردر المتسلم من القايمة */
+const jobsH=jobs;
+jobs=v=>{jobsH(v);if(job||role!='boss')return;
+ Object.values(O).filter(o=>o.status=='done').forEach(o=>{
+  const box=$('job_'+o.code)?.closest('.box');if(!box)return;
+  if(o.hide=='y')return box.remove();
+  box.insertAdjacentHTML('beforeend',btn('hide_'+o.code,'🗑️ شيل من القايمة'))})};
+const actH=act;
+act=async id=>{
+ if(!id.startsWith('hide_'))return actH(id);
+ if(sure!=id){sure=id;return say('متأكد؟ دوس تاني للتأكيد')}
+ sure='';
+ await save('orders',{...O[id.slice(5)],hide:'y'});
+ render();say('اتشال من القايمة ✅')};
+</script>
+<script>
+/* حفظ مقاس الملصق */
+try{$('size').value=localStorage.getItem('lblSize')||'40x40';$('csize').value=localStorage.getItem('lblCustom')||''}catch(x){}
+const showSize=()=>$('czl').hidden=$('size').value!='custom';showSize();
+[$('size'),$('csize')].forEach(el=>el.addEventListener('change',()=>{showSize();try{localStorage.setItem('lblSize',$('size').value);localStorage.setItem('lblCustom',$('csize').value)}catch(x){}}));
+</script>
+<script>
+/* مسح بضاعة مكان + مسح كل الأوردرات المتسلمة */
+const renderW=render;
+render=()=>{renderW();if(tab!=3)return;
+ Object.keys(S).filter(c=>!isD(c)&&stock().some(p=>p.shelf==c)).forEach(c=>
+  $('lbl_'+c)?.insertAdjacentHTML('beforebegin',`<button class="p" style="background:#b3261e" id="wipe_${c}">🗑️ امسح كل البضاعة هنا</button> `))};
+const toHide=()=>Object.values(O).filter(o=>o.status=='done'&&o.hide!='y');
+const jobsW=jobs;
+jobs=v=>{jobsW(v);if(!job&&role=='boss'&&toHide().length)
+ $('reload')?.insertAdjacentHTML('afterend',` <button class="p" style="background:#b3261e" id="hideall">🗑️ امسح كل المتسلم (${toHide().length})</button>`)};
+const actW=act;
+act=async id=>{
+ if(id.startsWith('wipe_')){const c=id.slice(5),a=stock().filter(p=>p.shelf==c);
+  if(!a.length)return say('المكان فاضي');
+  if(a.some(p=>O[p.job]&&O[p.job].status!='done'&&O[p.job].status!='cancelled'))return say('فيه قطع هنا تبع أوردر لسه شغال. خلصه أو الغيه الأول');
+  if(sure!=id){sure=id;return say('هتمسح '+a.length+' قطعة من '+c+' نهائي. دوس تاني للتأكيد')}
+  sure='';await save('pieces',a.map(p=>({...p,status:'deleted'})));render();return say('اتمسح '+a.length+' قطعة ✅')}
+ if(id=='hideall'){const a=toHide();
+  if(sure!=id){sure=id;return say('هيتمسح '+a.length+' أوردر متسلم من القايمة. دوس تاني للتأكيد')}
+  sure='';await save('orders',a.map(o=>({...o,hide:'y'})));render();return say('اتمسحوا ✅')}
+ return actW(id)};
+const keyW=document.onkeydown;
+document.onkeydown=e=>{
+ if(e.key=='Enter'&&e.target.id=='scan'&&P[val('scan').toUpperCase()]?.status=='deleted'){$('scan').value='';return say('كود غير معروف')}
+ return keyW(e)};
+</script>
+<script>
+/* آخر لوح يتسجل في المكان هو اللي على الوش */
+const saveZ=save;
+save=async(col,list,must)=>{list=[].concat(list);
+ if(col=='pieces'){const t=Date.now();list.forEach((p,i)=>{const o=P[p.code];
+  if(p.status=='in'&&(!o||o.shelf!=p.shelf||(p.placed=='y'&&o.placed!='y')))p.at=t+i})}
+ return saveZ(col,list,must)};
+const keyZ=document.onkeydown;
+document.onkeydown=async e=>{
+ if(e.key=='Enter'&&e.target.id=='scan'&&tab==5&&!busy){const c=val('scan').toUpperCase(),p=P[c];
+  if(p&&p.status=='in'&&S[last]&&p.shelf==last){$('scan').value='';busy=true;
+   try{await save('pieces',{...p,at:Date.now()});say(c+' بقت على الوش في '+last+' ✅')}catch(x){say('ما اتحفظش: '+x.message)}
+   busy=false;return}}
+ return keyZ(e)};
+</script>
+<script>
+/* زرار تحديث في كل التبويبات */
+const actU=act;
+act=id=>actU(id=='reloadAll'?'reload':id);
+</script>
+</body></html>
