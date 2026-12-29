@@ -53,10 +53,19 @@ if(loading()){
 let ac;
 const unlock=()=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=ac||new A();if(ac.state!='running')ac.resume()};
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,unlock,true));
+/* الجملة اللي بيقولها عند الصح: غيّرها براحتك */
+const WORDS='تمام يا مدير';
+const speak=text=>{const sp=window.speechSynthesis;if(!sp)return;sp.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang='ar-EG';
+ const v=sp.getVoices().find(v=>v.lang.replace('_','-')=='ar-EG')||sp.getVoices().find(v=>v.lang.startsWith('ar'));if(v)u.voice=v;
+ sp.speak(u)};
+/* الآيفون لازم أول لمسة علشان يسمح بالكلام */
+document.addEventListener('pointerdown',()=>{if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(''))},{once:true});
 const tone=(freq,start,dur,type)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+start;
  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.3,t);g.gain.setValueAtTime(.3,t+dur-.03);g.gain.linearRampToValueAtTime(0,t+dur);
  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur)};
 const signal=ok=>{unlock();
+ if(ok)setTimeout(()=>speak(WORDS),300);else window.speechSynthesis?.cancel();
  if(ac){if(ok){tone(1200,0,.1,'sine');tone(1800,.12,.15,'sine')}else{tone(220,0,.25,'square');tone(180,.32,.4,'square')}}
  /* بعد هزّة الكاميرا القديمة علشان ما تلغيش دي */
  setTimeout(()=>navigator.vibrate?.(ok?150:[300,100,300]))};
