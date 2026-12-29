@@ -48,19 +48,36 @@ if(loading()){
  const o=new MutationObserver(done);o.observe(msg,{childList:true,characterData:true,subtree:true});
 }
 })();
-/* صوت وهزّة مع كل باركود يتقري */
+/* صوت وهزّة: نغمة للصح ونغمة للغلط */
 (()=>{
-let ac,last='',at=0;
+let ac;
 const unlock=()=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=ac||new A();if(ac.state!='running')ac.resume()};
 ['pointerdown','keydown'].forEach(e=>document.addEventListener(e,unlock,true));
-const beep=()=>{unlock();if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
- o.type='square';o.frequency.value=1800;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);
- o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.25)};
+const tone=(freq,start,dur,type)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+start;
+ o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.3,t);g.gain.setValueAtTime(.3,t+dur-.03);g.gain.linearRampToValueAtTime(0,t+dur);
+ o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur)};
+const signal=ok=>{unlock();
+ if(ac){if(ok){tone(1200,0,.1,'sine');tone(1800,.12,.15,'sine')}else{tone(220,0,.25,'square');tone(180,.32,.4,'square')}}
+ /* بعد هزّة الكاميرا القديمة علشان ما تلغيش دي */
+ setTimeout(()=>navigator.vibrate?.(ok?150:[300,100,300]))};
+/* أي رسالة مش من دول تعتبر غلط */
+const result=()=>{const m=$('msg').textContent;signal(!m||/✅|^المكان:|^امسح المكان اللي هتحط|^هتنقل على|اتنقلت من/.test(m))};
+
+const scan=jobScan;
+jobScan=async c=>{say('');try{await scan(c)}catch(x){signal(false);throw x}result()};
+
+const key=document.onkeydown;
+document.onkeydown=async e=>{
+ const mine=e.key=='Enter'&&e.target.id=='scan'&&tab!=6&&!busy;
+ if(mine)say('');
+ await key(e);if(mine)result()};
+
+const click=document.onclick;
+document.onclick=async e=>{
+ const cut=e.target.closest('button')?.id=='cut'&&!busy;
+ await click(e);if(cut)result()};
+
+/* صورة الباركود مش واضحة */
 const read=readCode;
-readCode=async file=>{const code=await read(file),live=file.tagName=='VIDEO',now=Date.now();
- /* الكاميرا المفتوحة بتقرا نفس الكود كذا مرة، فننبّه مرة واحدة */
- const again=live&&code==last&&now-at<4000;
- if(live){last=code;at=now}
- if(!again){beep();if(!live)navigator.vibrate?.(200)}
- return code};
+readCode=async file=>{try{return await read(file)}catch(x){if(file.tagName!='VIDEO')signal(false);throw x}};
 })();
