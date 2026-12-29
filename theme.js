@@ -63,8 +63,10 @@ const signal=ok=>{unlock();
 /* أي رسالة مش من دول تعتبر غلط */
 const result=()=>{const m=$('msg').textContent;signal(!m||/✅|^المكان:|^امسح المكان اللي هتحط|^هتنقل على|اتنقلت من/.test(m))};
 
+/* الكاميرا ما تعيدش الكود اللي لسه قرأته، إلا لما يبعد عنها 6 ثواني */
+let seen='',seenAt=0;
 const scan=jobScan;
-jobScan=async c=>{say('');try{await scan(c)}catch(x){signal(false);throw x}result()};
+jobScan=async c=>{seen=c;say('');try{await scan(c)}catch(x){signal(false);throw x}finally{seenAt=Date.now()}result()};
 
 const key=document.onkeydown;
 document.onkeydown=async e=>{
@@ -79,5 +81,8 @@ document.onclick=async e=>{
 
 /* صورة الباركود مش واضحة */
 const read=readCode;
-readCode=async file=>{try{return await read(file)}catch(x){if(file.tagName!='VIDEO')signal(false);throw x}};
+readCode=async file=>{const live=file.tagName=='VIDEO';let code;
+ try{code=await read(file)}catch(x){if(!live)signal(false);throw x}
+ if(live&&code.toUpperCase()==seen&&Date.now()-seenAt<6000){seenAt=Date.now();throw Error('same code')}
+ return code};
 })();
