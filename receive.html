@@ -1,0 +1,93 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>استلام البضاعة</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>body{font:16px system-ui;max-width:700px;margin:auto;padding:10px;background:#f1f3f6}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:3px 0}button{background:#14284b;color:#fff}.c,details{background:#fff;padding:10px;margin:8px 0}#msg{font-weight:bold}#print{display:none}@media print{body>*{display:none}body>#print{display:block}body{padding:0;margin:0;background:#fff}.lb{width:78mm;height:48mm;display:flex;gap:3mm;align-items:center;break-after:page}.lb svg{width:40mm;height:40mm}}@page{size:80mm 50mm;margin:0}</style></head><body>
+<h3>استلام البضاعة — نموذج ١</h3><div id="msg"></div><div id="v"></div><div id="print"></div>
+<script>
+const $=i=>document.getElementById(i),say=m=>$('msg').textContent=m,esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=v=>+String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.')||0;
+const code=p=>p+crypto.randomUUID().slice(0,8).toUpperCase();
+let db,shop,cam;
+const get=async t=>{const r=[];for(;;){const {data,error}=await db.from(t).select('*').order('id').range(r.length,r.length+499);if(error){say('خطأ (شغّلت receive.sql؟): '+error.message);throw error}r.push(...data);if(data.length<500)return r}};
+const must=async q=>{const {error}=await q;if(error){say('ما اتحفظش: '+error.message);throw error}};
+const btn=(t,f,at=$('v'))=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;at.append(b)};
+async function page(html){try{await cam?.stop()}catch(x){}cam=null;$('v').innerHTML=html}
+function print(a){$('print').innerHTML=a.map(([c,t])=>{const q=qrcode(0,'M');q.addData(c);q.make();return `<div class="lb">${q.createSvgTag({scalable:true})}<div><b>${esc(t)}</b><br><bdi dir="ltr">${c}</bdi></div></div>`}).join('');window.print()}
+async function home(){await page('');say('');btn('🧾 طلبية بضاعة',newOrder);btn('📂 الطلبيات والملصقات',orders);btn('📷 استلام ونقل (مسح)',()=>scanner());btn('📦 البضاعة المتاحة',stock)}
+const sel=(k,a)=>`<select data-k="${k}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`,inp=(k,t)=>`<input data-k="${k}" placeholder="${t}">`;
+function fields(c){
+ if(c=='زجاج')return sel('t',[3,4,5,6,8,10,12,20].map(x=>x+' مم'))+sel('size',['225×160','214×330']);
+ if(c=='بولي كربونيت')return sel('type',['مفرغ','كريستال','مسمط'])+inp('t','السمك (مم)')+inp('mat','اسم الخامة')+inp('size','المقاس (للمسمط بس)')+inp('color','اللون أو شفاف');
+ if(c=='أكريليك')return inp('t','السمك (مم)')+inp('size','المقاس')+inp('color','اللون')+inp('mat','اسم الخامة');
+ return inp('name','اسم الإكسسوار')}
+async function newOrder(){
+ const locs=await get('r_locs');
+ await page('<div class="c"><input id="wr" placeholder="مين كتب الطلبية"><input id="su" placeholder="المورد"></div><div id="ls"></div>');
+ const read=()=>[...$('ls').children].map(d=>{const f=k=>d.querySelector(`[data-k=${k}]`)?.value.trim()||'',c=f('cat');
+  let size=f('size');if(c=='بولي كربونيت'&&f('type')!='مسمط')size='580×210';
+  const need=c=='إكسسوار'?[f('name')]:c=='زجاج'?[]:[f('t'),size];
+  return {ok:need.every(Boolean),info:[c,f('type'),f('t'),f('mat'),f('name'),size,f('color')].filter(Boolean).join(' '),n:num(f('n')),price:num(f('price')),loc:f('loc')}});
+ const total=()=>read().reduce((a,l)=>a+l.n*l.price,0);
+ const line=()=>{const d=document.createElement('div');d.className='c';
+  d.innerHTML=sel('cat',['زجاج','بولي كربونيت','أكريليك','إكسسوار'])+'<div></div>'+inp('n','العدد')+inp('price','سعر اللوح أو القطعة')+`<select data-k="loc"><option value="">مكان جديد</option>${locs.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>`;
+  const c=d.querySelector('select'),f=()=>c.nextElementSibling.innerHTML=fields(c.value);c.onchange=f;f();d.oninput=()=>say('الإجمالي: '+total().toFixed(2));$('ls').append(d)};
+ line();btn('➕ صنف تاني',line);
+ btn('حفظ الفاتورة',async e=>{const L=read(),writer=$('wr').value.trim(),supplier=$('su').value.trim();
+  if(!writer||!supplier||!L.every(l=>l.ok&&Number.isInteger(l.n)&&l.n>0&&l.n<=300))return say('كمّل البيانات والعدد');
+  e.target.disabled=true;
+  const oid=crypto.randomUUID();
+  await must(db.from('r_orders').insert({id:oid,shop_id:shop,code:code('O-'),writer,supplier,total:total()}));
+  const made={},rows=[];
+  for(const l of L){let id=l.loc||made[l.info];
+   if(!id){id=made[l.info]=crypto.randomUUID();await must(db.from('r_locs').insert({id,shop_id:shop,code:code('L-'),name:'مكان '+l.info}))}
+   for(let i=0;i<l.n;i++)rows.push({shop_id:shop,order_id:oid,loc_id:id,code:code('P-'),info:l.info,price:l.price})}
+  await must(db.from('r_pieces').insert(rows));orders()});
+ btn('⬅️ رجوع',home)}
+async function orders(){
+ const [o,p,l]=await Promise.all(['r_orders','r_pieces','r_locs'].map(get));await page('');btn('⬅️ رجوع',home);
+ o.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(x=>{const mine=p.filter(q=>q.order_id==x.id),d=document.createElement('details');
+  d.innerHTML=`<summary>${esc(x.supplier)} — ${x.created_at.slice(0,10)} — استلم ${mine.filter(q=>q.placed_at).length} من ${mine.length}</summary>كتبها: ${esc(x.writer)} — الإجمالي: ${x.total}<br>${mine.map(q=>esc(q.info)+(q.placed_at?' ✅':' ⏳')).join('<br>')}`;$('v').append(d);
+  btn('🖨️ باركود المورد',()=>print([[x.code,x.supplier]]),d);
+  btn('🖨️ باركود الأماكن',()=>print(l.filter(k=>mine.some(q=>q.loc_id==k.id)).map(k=>[k.code,k.name])),d);
+  btn('🖨️ باركود الألواح',()=>print(mine.map(q=>[q.code,q.info])),d);
+  btn('🟢 ابعت لينك الاستلام',()=>{const link=location.origin+location.pathname+'#'+new URLSearchParams({scan:1,u:localStorage.url,k:localStorage.key});
+   if(location.protocol!='https:')return say('افتح الصفحة من لينك https الأول');location.href='https://wa.me/?text='+encodeURIComponent(link)},d)})}
+async function scanner(){
+ const who=(prompt('اسمك؟',localStorage.who||'')||'').trim();if(!who)return home();localStorage.who=who;
+ await page('<div id="cam"></div><input id="m" dir="ltr" placeholder="أو اكتب الكود ودوس Enter"><div class="c" id="at">امسح باركود المورد للاستلام، أو باركود مكان للنقل</div>');
+ let order,loc,held,last,busy;
+ const scan=async t=>{const c=t.trim().toUpperCase();if(busy||c==last)return;busy=true;last=c;
+  try{const [o,P,L,M]=await Promise.all(['r_orders','r_pieces','r_locs','r_moves'].map(get)),name=id=>L.find(x=>x.id==id)?.name;
+  const x=o.find(y=>y.code==c),l=L.find(y=>y.code==c),p=P.find(y=>y.code==c);
+  if(x){order=x;say('✅ المورد: '+x.supplier+' — امسح المكان')}
+  else if(l){loc=l;
+   if(held&&held.loc_id!=l.id){await must(db.from('r_moves').insert({shop_id:shop,piece_code:held.code,from_loc:name(held.loc_id),to_loc:l.name,by_name:who}));await must(db.from('r_pieces').update({loc_id:l.id}).eq('id',held.id));say('✅ اتنقل إلى '+l.name)}
+   else say('المكان مفتوح: '+l.name);held=null}
+  else if(!p)say('كود غير معروف');
+  else if(!p.placed_at){
+   if(!order||p.order_id!=order.id)say('امسح باركود المورد بتاع الطلبية دي الأول');
+   else if(!loc||p.loc_id!=loc.id)say('اللوح ده مكانه: '+name(p.loc_id)+' — امسح المكان');
+   else{p.placed_at=new Date().toISOString();p.placed_by=who;await must(db.from('r_pieces').update({placed_at:p.placed_at,placed_by:who}).eq('id',p.id));say('✅ اتسجل '+p.info)}}
+  else{held=p;say('لو هتنقلها، امسح المكان الجديد')}
+  if(p)$('at').innerHTML=`<b>${esc(p.info)}</b><br>المكان: ${esc(name(p.loc_id))}<br>الاستلام: ${p.placed_at?p.placed_at.slice(0,10)+' — '+esc(p.placed_by):'لسه'}<br>السعر: ${p.price}${M.filter(m=>m.piece_code==c).map(m=>`<br>نقل ${m.at.slice(0,10)}: من ${esc(m.from_loc)} إلى ${esc(m.to_loc)} — ${esc(m.by_name)}`).join('')}`;
+  if(order){const mine=P.filter(y=>y.order_id==order.id),n=mine.filter(y=>y.placed_at).length;
+   if(!p)$('at').textContent='استلمت '+n+' من '+mine.length;
+   if(n==mine.length){const q=qrcode(0,'M');q.addData(order.code);q.make();$('at').innerHTML=`✅ الطلبية كملت (${n}). خلّي المدير يمسح ده:<div style="width:200px">${q.createSvgTag({scalable:true})}</div>`}}
+  }catch(x){last=''}finally{busy=false}};
+ $('m').onchange=()=>{last='';scan($('m').value);$('m').value=''};btn('⬅️ رجوع',home);
+ try{cam=new Html5Qrcode('cam');await cam.start({facingMode:'environment'},{fps:8,qrbox:220},scan)}catch(x){say('الكاميرا ما فتحتش، اكتب الكود أو افتح اللينك في Chrome أو Safari')}}
+async function stock(){
+ const [p,l]=await Promise.all(['r_pieces','r_locs'].map(get));await page('');btn('⬅️ رجوع',home);
+ l.forEach(k=>{const a=p.filter(q=>q.loc_id==k.id&&q.placed_at);$('v').insertAdjacentHTML('beforeend',`<details><summary>${esc(k.name)} — ${a.length}</summary>اتعمل ${k.created_at.slice(0,10)}<br>${a.map(q=>`${esc(q.info)} — ${q.price} — ${q.placed_at.slice(0,10)} — ${esc(q.placed_by)}`).join('<br>')}</details>`)})}
+async function start(){
+ const {data:{session}}=await db.auth.getSession();
+ if(!session){await page('<input id="em" placeholder="الإيميل" dir="ltr"><input id="pw" type="password" placeholder="كلمة السر">');return btn('دخول',async()=>{const {error}=await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});error?say('الدخول فشل: '+error.message):start()})}
+ const {data}=await db.from('members').select('shop_id').limit(1);
+ if(!data?.length)return say('الحساب مش مربوط بمحل');shop=data[0].shop_id;say('');
+ location.hash.includes('scan')?scanner():home()}
+const h=new URLSearchParams(location.hash.slice(1));
+if(!localStorage.url){localStorage.url=h.get('u')||prompt('Project URL')||'';localStorage.key=h.get('k')||prompt('Publishable key')||''}
+if(localStorage.key?.startsWith('sb_publishable_')&&localStorage.url.startsWith('https://')){db=supabase.createClient(localStorage.url,localStorage.key);start()}
+else{localStorage.clear();say('الرابط أو المفتاح غلط، حدّث الصفحة')}
+</script></body></html>
