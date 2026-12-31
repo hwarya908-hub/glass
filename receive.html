@@ -86,8 +86,11 @@ async function scanner(){
  try{cam=new Html5Qrcode('cam');await cam.start({facingMode:'environment'},{fps:8,qrbox:220},scan)}catch(x){say('الكاميرا ما فتحتش، اكتب الكود أو افتح اللينك في Chrome أو Safari')}}
 async function stock(){
  const [p,l]=await Promise.all(['r_pieces','r_locs'].map(get));await page('');btn('⬅️ رجوع',home);
+ const money=a=>Math.round(a.reduce((t,q)=>t+Number(q.price),0)*100)/100,has=p.filter(q=>q.placed_at);
+ const row=(t,f,b='')=>{const a=has.filter(q=>f.some(c=>q.info.startsWith(c)));return `<tr style="${b}"><td>${t}</td><td>${a.length}</td><td>${money(a)}</td></tr>`};
+ $('v').insertAdjacentHTML('beforeend',`<div class="c"><b>📊 الجرد</b><table style="width:100%;text-align:right"><tr><th>الصنف</th><th>العدد</th><th>إجمالي سعر الشرا</th></tr>${row('زجاج',['زجاج'])}${row('بولي كربونيت',['بولي'])}${row('أكريليك',['أكريليك'])}${row('إجمالي البلاستيك',['بولي','أكريليك'],'color:#14284b;font-weight:bold')}${row('إكسسوار',['إكسسوار'])}${row('الإجمالي الكلي',[''],'font-weight:bold;font-size:18px')}</table><small>لسه ما اتستلمش: ${p.length-has.length} — بسعر ${money(p.filter(q=>!q.placed_at))}</small></div>`);
  l.forEach(k=>{const a=p.filter(q=>q.loc_id==k.id&&q.placed_at),d=document.createElement('details');d.open=true;
-  d.innerHTML=`<summary>${esc(k.name)} — العدد ${a.length}</summary><small>اتعمل ${k.created_at.slice(0,10)}</small>`+a.map(q=>`<div class="pc"><span data-c="${q.code}">${qr(q.code)}</span><div><b>${esc(q.info)}</b><br>السعر: ${q.price}<br><small>استلمه ${esc(q.placed_by)} — ${q.placed_at.slice(0,10)}<br><bdi dir="ltr">${q.code}</bdi></small></div></div>`).join('');
+  d.innerHTML=`<summary>${esc(k.name)} — العدد ${a.length} — بسعر ${money(a)}</summary><small>اتعمل ${k.created_at.slice(0,10)}</small>`+a.map(q=>`<div class="pc"><span data-c="${q.code}">${qr(q.code)}</span><div><b>${esc(q.info)}</b><br>السعر: ${q.price}<br><small>استلمه ${esc(q.placed_by)} — ${q.placed_at.slice(0,10)}<br><bdi dir="ltr">${q.code}</bdi></small></div></div>`).join('');
   d.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>labels([[e.dataset.c,k.name]],null,stock));
   $('v').append(d);if(a.length)btn('🖨️ باركود المكان ده كله',()=>labels(a.map(q=>[q.code,q.info]),null,stock),d)})}
 async function boss(){
