@@ -9,13 +9,13 @@ const $=i=>document.getElementById(i),say=m=>$('msg').textContent=m,esc=s=>Strin
 const num=v=>+String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.')||0;
 const code=p=>p+crypto.randomUUID().slice(0,8).toUpperCase();
 let db,shop,cam;
-const isW=()=>/scan|worker/.test(location.hash.split('&')[0]),qr=c=>{const q=qrcode(0,'M');q.addData(c);q.make();return q.createSvgTag({scalable:true})};
+const isW=()=>/scan|worker|cut=/.test(location.hash.split('&')[0]),qr=c=>{const q=qrcode(0,'M');q.addData(c);q.make();return q.createSvgTag({scalable:true})};
 const get=async t=>{const r=[];for(;;){const {data,error}=await db.from(t).select('*').order('id').range(r.length,r.length+499);if(error){say('خطأ (شغّلت receive.sql؟): '+error.message);throw error}r.push(...data);if(data.length<500)return r}};
 const must=async q=>{const {error}=await q;if(error){say('ما اتحفظش: '+error.message);throw error}};
 const btn=(t,f,at=$('v'))=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;at.append(b)};
 async function page(html){try{await cam?.stop()}catch(x){}cam=null;$('v').innerHTML=html}
 async function labels(a,from,back){const h=a.map(([c,t])=>{const q=qrcode(0,'M');q.addData(c);q.make();return `<div class="lb">${q.createSvgTag({scalable:true})}<div><b>${esc(t)}</b><br><bdi dir="ltr">${c}</bdi></div></div>`}).join('');$('print').innerHTML=h;await page('<div>'+h+'</div>');btn('🖨️ طباعة',()=>window.print());btn('⬅️ رجوع',back||(()=>orders(from)))}
-async function home(){if(isW())return scanner();await page('');say('');btn('🧾 طلبية شراء جديدة',newOrder);btn('📂 طلبيات الشراء والباركود',orders);btn('📷 استلام ونقل البضاعة',()=>scanner());btn('📦 المخزن والجرد',stock);btn('✂️ القص وأوردرات العملاء',jobs);btn('📍 أماكن التخزين',places);btn('👷 لينك العامل',boss)}
+async function home(){const cj=new URLSearchParams(location.hash.slice(1)).get('cut');if(cj)return craft(cj);if(isW())return scanner();await page('');say('');btn('🧾 طلبية شراء جديدة',newOrder);btn('📂 طلبيات الشراء والباركود',orders);btn('📷 استلام ونقل البضاعة',()=>scanner());btn('📦 المخزن والجرد',stock);btn('✂️ القص وأوردرات العملاء',jobs);btn('📍 أماكن التخزين',places);btn('👷 لينك العامل',boss)}
 const sel=(k,a)=>`<select data-k="${k}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`,inp=(k,t)=>`<input data-k="${k}" placeholder="${t}">`;
 function fields(c){
  if(c=='زجاج')return sel('t',[3,4,5,6,8,10,12,20].map(x=>x+' مم'))+sel('size',['225×160','214×330']);
@@ -105,40 +105,77 @@ const money2=v=>Math.round(v*100)/100;
 async function jobs(){
  const [J,P]=await Promise.all(['r_jobs','r_pieces'].map(get));
  const types=[...new Set(P.filter(q=>q.placed_at&&!q.used_at&&q.info.startsWith('زجاج')).map(q=>kind(q.info)))];
- await page(`<div class="c"><b>أوردر عميل جديد</b><input id="cl" placeholder="اسم العميل"><select id="ty">${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select><input id="w" placeholder="الطول (سم)"><input id="h" placeholder="العرض (سم)"><input id="n" placeholder="العدد"><input id="tt" placeholder="الحساب (جنيه)"></div>`);
- btn('حفظ الأوردر',async()=>{const x={shop_id:shop,client:$('cl').value.trim(),info:$('ty').value,w:num($('w').value),h:num($('h').value),n:Math.floor(num($('n').value)),total:num($('tt').value)};
+ await page(`<div class="c"><b>أوردر عميل جديد</b><input id="cl" placeholder="اسم العميل"><select id="ty">${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select><input id="w" placeholder="الطول (سم)"><input id="h" placeholder="العرض (سم)"><input id="n" placeholder="العدد"><input id="tt" placeholder="الحساب (جنيه)"><label>سمك القص (سم)<input id="kf" value="0"></label><label>ارمي الفضلة لو ضلعها أقل من (سم)<input id="mn" value="10"></label></div>`);
+ btn('حفظ الأوردر',async()=>{const x={shop_id:shop,client:$('cl').value.trim(),info:$('ty').value,w:num($('w').value),h:num($('h').value),n:Math.floor(num($('n').value)),total:num($('tt').value),kerf:num($('kf').value),min_side:num($('mn').value)};
   if(!x.client||!x.info||!(x.w>0&&x.h>0&&x.n>0))return say('كمّل بيانات الأوردر');await must(db.from('r_jobs').insert(x));jobs()});
- btn('⬅️ رجوع',home);
+ btn('🔄 تحديث',jobs);btn('⬅️ رجوع',home);
  J.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(j=>{const d=document.createElement('div');d.className='c';
   d.innerHTML=`<b>${esc(j.client)}</b> — ${esc(j.info)} — <bdi>${j.w}×${j.h}</bdi><br>اتقص ${j.done} من ${j.n}<br>الحساب ${j.total} — مدفوع ${j.paid} — <b>باقي ${money2(j.total-j.paid)}</b>`;$('v').append(d);
-  if(j.done<j.n)btn('✂️ اقترح القص',()=>cut(j),d);
+  const ph=j.delivered_at?'done':j.step?.ph,parts=P.filter(q=>q.job_id==j.id&&q.parent);
+  d.insertAdjacentHTML('beforeend',`<br>${PH[ph]||'لسه ما بدأش'}${j.step?.who?' — '+esc(j.step.who):''}`);
+  if(ph!='done')btn('🟢 لينك الصنايعي',async()=>{const link=location.origin+location.pathname+'#'+new URLSearchParams({cut:j.id,u:localStorage.url,k:localStorage.sbkey});
+   await page(`<div class="c" style="text-align:center">الصنايعي يصوّر الكود بكاميرا موبايله<div style="width:220px;margin:auto">${qr(link)}</div></div>`);btn('واتساب',()=>location.href='https://wa.me/?text='+encodeURIComponent(link));btn('⬅️ رجوع',jobs)},d);
+  if(parts.length)btn('🖨️ أكواد القطع والفضلة',()=>labels(parts.map(q=>[q.code,q.info]),null,jobs),d);
+  if(ph=='mgr')btn('🔳 باركود المدير',()=>labels([[j.code,'استلام '+j.client]],null,jobs),d);
   btn('💵 سجّل دفعة',async()=>{const v=num(prompt('المبلغ المدفوع')||'');if(v<=0)return;await must(db.from('r_jobs').update({paid:money2(Number(j.paid)+v)}).eq('id',j.id));jobs()},d)})}
 function plan(q,j,k){const [W,H]=dims(q.info);let best;
  for(const[a,b]of[[j.w,j.h],[j.h,j.w]]){const nx=Math.floor((W+k)/(a+k)),ny=Math.floor((H+k)/(b+k)),c=Math.min(j.n-j.done,nx*ny);
   if(c>0&&(!best||c>best.c)){const cols=Math.ceil(c/ny),rows=Math.min(c,ny),uw=cols*(a+k),uh=rows*(b+k);
    best={q,W,H,a,b,c,ny,k,rest:[[uw,0,W-uw,H],[0,uh,Math.min(uw-k,W),H-uh]].filter(r=>r[2]>0&&r[3]>0).map(r=>r.map(money2))}}}
  return best}
-async function cut(j,k=0,min=10){
- const [P,L]=await Promise.all(['r_pieces','r_locs'].map(get)),area=q=>dims(q.info)[0]*dims(q.info)[1];
- const list=P.filter(q=>q.placed_at&&!q.used_at&&kind(q.info)==j.info).sort((a,b)=>!!b.parent-!!a.parent||area(a)-area(b));
- let s;for(const q of list)if(s=plan(q,j,k))break;
- await page('');btn('⬅️ رجوع',jobs);
- if(!s)return say('مفيش لوح أو فضلة في المخزن تكفي المقاس ده');say('');
- const keep=s.rest.filter(r=>Math.min(r[2],r[3])>=min),box=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" stroke="#000" vector-effect="non-scaling-stroke"/>`;
- const cells=Array.from({length:s.c},(_,i)=>box(Math.floor(i/s.ny)*(s.a+k),(i%s.ny)*(s.b+k),s.a,s.b,'#7fd1a0')).join('');
- $('v').insertAdjacentHTML('afterbegin',`<div class="c">هات <b><bdi>${s.q.code}</bdi></b> (${esc(s.q.info)}) من <b>${esc(L.find(l=>l.id==s.q.loc_id)?.name)}</b> وقص <b>${s.c}</b> قطعة<svg direction="ltr" viewBox="0 0 ${s.W} ${s.H}" style="width:100%;max-height:320px">${box(0,0,s.W,s.H,'#f29b9b')}${keep.map(r=>box(...r,'#ffd666')).join('')}${cells}</svg>أخضر: المطلوب — أصفر: فضلة تتخزن — أحمر: هالك<br>فضلة: ${keep.map(r=>`<bdi>${r[2]}×${r[3]}</bdi>`).join('، ')||'مفيش'}<label>سمك القص (سم)<input id="kf" value="${k}"></label><label>ارمي الفضلة لو ضلعها أقل من (سم)<input id="mn" value="${min}"></label><input id="who" placeholder="اسم الصنايعي"><input id="ck" dir="ltr" placeholder="اكتب كود اللوح للتأكيد"></div>`);
- $('kf').onchange=$('mn').onchange=()=>cut(j,num($('kf').value),num($('mn').value));
- btn('✅ أكد القص',async e=>{const who=$('who').value.trim();
-  if($('ck').value.trim().toUpperCase()!=s.q.code)return say('الكود مش مطابق');if(!who)return say('اكتب اسم الصنايعي');e.target.disabled=true;
+const PH={loc:'رايح لمكان اللوح',sheet:'بيمسح اللوح',cut:'بيقص',parts:'بيمسح قطع العميل',scraps:'بيخزن الفضلة',mgr:'خلص — مستني يمسح باركود المدير',dlv:'رايح لمكان التسليم',done:'اتسلمت في مكان التسليم ✅'};
+function drawing(t,keep){const box=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" stroke="#000" vector-effect="non-scaling-stroke"/>`;
+ return `<svg direction="ltr" viewBox="0 0 ${t.W} ${t.H}" style="width:100%;max-height:300px">${box(0,0,t.W,t.H,'#f29b9b')}${keep.map(r=>box(...r,'#ffd666')).join('')}${Array.from({length:t.c},(_,i)=>box(Math.floor(i/t.ny)*(t.a+t.k),(i%t.ny)*(t.b+t.k),t.a,t.b,'#7fd1a0')).join('')}</svg>`}
+async function craft(id){
+ await page('<div class="c" id="st"></div><div id="cam"></div><input id="m" dir="ltr" placeholder="أو اكتب الكود ودوس Enter">');
+ let j,P,L,s,keep,busy=false,last='',at=0;
+ const where=q=>L.find(l=>l.id==q.loc_id),byCode=c=>P.find(q=>q.code==c);
+ const save=async st=>{await must(db.from('r_jobs').update({step:st}).eq('id',j.id));j.step=st};
+ async function show(){
+  const [J,a,b]=await Promise.all(['r_jobs','r_pieces','r_locs'].map(get));P=a;L=b;j=J.find(x=>x.id==id);
+  const box=$('st');if(!j){box.textContent='الأوردر مش موجود';return}
+  const st=j.step||{ph:'loc'},head=`<b>${esc(j.client)}</b> — ${esc(j.info)} <bdi>${j.w}×${j.h}</bdi> — اتقص ${j.done} من ${j.n}<hr>`;
+  if(j.delivered_at){box.innerHTML=head+'<h3>✅ خلصت، قطعة العميل في مكان التسليم</h3>';return}
+  if(['loc','sheet','cut'].includes(st.ph)){
+   const area=q=>dims(q.info)[0]*dims(q.info)[1];
+   const list=P.filter(q=>q.placed_at&&!q.used_at&&kind(q.info)==j.info).sort((x,y)=>!!y.parent-!!x.parent||area(x)-area(y));
+   s=null;for(const q of list){if(st.sheet&&q.code!=st.sheet)continue;if(s=plan(q,j,Number(j.kerf)))break}
+   if(!s){box.innerHTML=head+'مفيش لوح أو فضلة تكفي، بلّغ المدير';return}
+   keep=s.rest.filter(r=>Math.min(r[2],r[3])>=j.min_side);
+   const place=`<b>${esc(where(s.q)?.name)}</b>`;
+   box.innerHTML=head+(st.ph=='loc'?`١. روح ${place} وامسح باركود المكان`:st.ph=='sheet'?`٢. امسح اللوح <b><bdi>${s.q.code}</bdi></b> (${esc(s.q.info)})`:`٣. قص <b>${s.c}</b> قطعة${drawing(s,keep)}أخضر: العميل — أصفر: فضلة — أحمر: هالك`);
+   if(st.ph=='cut')btn('✂️ قصيت',cutDone,box);return}
+  const next=(st.parts||[]).find(c=>!(st.got||[]).includes(c));
+  box.innerHTML=head+({parts:`خد الأكواد من المدير والزقها، وامسح قطع العميل (فاضل ${(st.parts?.length||0)-(st.got?.length||0)}) — التالي <bdi>${next}</bdi>`,
+   scraps:st.pick?`حط الفضلة <bdi>${st.pick}</bdi> في مكان تخزين وامسح باركود المكان`:`امسح كود الفضلة <bdi>${st.scraps?.[0]}</bdi>`,
+   mgr:'ارجع للمدير وامسح الباركود اللي عنده',dlv:'حط قطعة العميل في مكان التسليم وامسح باركود المكان'}[st.ph])}
+ async function cutDone(e){e.target.disabled=true;const who=j.step.who||(prompt('اسمك؟',localStorage.who||'')||'').trim();if(!who){e.target.disabled=false;return}localStorage.who=who;
   const now=new Date().toISOString(),{data,error}=await db.from('r_pieces').update({used_at:now,job_id:j.id,cut_by:who}).eq('id',s.q.id).is('used_at',null).select();
-  if(error||!data?.length)return say('ما اتسجلش، اللوح ممكن يكون اتقص قبل كده');
-  const sc=keep.map(r=>({shop_id:shop,order_id:s.q.order_id,loc_id:s.q.loc_id,code:code('P-'),info:`${j.info} ${r[2]}×${r[3]} فضلة`,price:money2(s.q.price*r[2]*r[3]/(s.W*s.H)),placed_at:now,placed_by:who,parent:s.q.code}));
-  if(sc.length)await must(db.from('r_pieces').insert(sc));
+  if(error||!data?.length){say('ما اتسجلش، اللوح ممكن يكون اتقص قبل كده');return show()}
+  const row=(w,h,extra)=>({shop_id:j.shop_id,order_id:s.q.order_id,loc_id:s.q.loc_id,code:code('P-'),info:`${j.info} ${w}×${h}`,price:money2(s.q.price*w*h/(s.W*s.H)),placed_at:now,placed_by:who,parent:s.q.code,job_id:j.id,...extra});
+  const parts=Array.from({length:s.c},()=>row(j.w,j.h,{used_at:now})),scraps=keep.map(r=>row(r[2],r[3],{used_at:null}));
+  await must(db.from('r_pieces').insert([...parts,...scraps]));
   await must(db.from('r_jobs').update({done:j.done+s.c}).eq('id',j.id));
-  if(sc.length){await labels(sc.map(q=>[q.code,q.info]),null,jobs);say('اتقص ✅ الزق أكواد الفضلة')}else{await jobs();say('اتقص ✅')}})}
+  await save({ph:'parts',who,parts:parts.map(q=>q.code),got:[],all:[...(j.step.all||[]),...parts.map(q=>q.code)],scraps:scraps.map(q=>q.code)});say('اتسجل القص ✅');show()}
+ const after=st=>st.scraps.length?{...st,ph:'scraps',pick:null}:j.done<j.n?{ph:'loc',who:st.who,all:st.all}:{...st,ph:'mgr'};
+ async function scan(t){const c=t.trim().toUpperCase();if(busy||!c||!j||j.delivered_at)return;if(c==last&&Date.now()-at<4000){at=Date.now();return}busy=true;last=c;at=Date.now();
+  try{const st=j.step||{ph:'loc'},loc=L.find(l=>l.code==c),dlv=loc?.name.startsWith('تسليم');
+   const bad=()=>say('مش ده الكود المطلوب');say('');
+   if(st.ph=='loc'){if(loc&&s&&loc.id==s.q.loc_id)await save({...st,ph:'sheet',sheet:s.q.code});else bad()}
+   else if(st.ph=='sheet'){if(c==st.sheet)await save({...st,ph:'cut'});else bad()}
+   else if(st.ph=='parts'){if(!st.parts.includes(c)||st.got.includes(c))bad();else{const n={...st,got:[...st.got,c]};await save(n.got.length<n.parts.length?n:after(n))}}
+   else if(st.ph=='scraps'){if(!st.pick){if(c==st.scraps[0])await save({...st,pick:c});else bad()}
+    else if(!loc||dlv)say('امسح باركود مكان تخزين (مش التسليم)');
+    else{await must(db.from('r_pieces').update({loc_id:loc.id}).eq('id',byCode(st.pick).id));await save(after({...st,scraps:st.scraps.slice(1)}))}}
+   else if(st.ph=='mgr'){if(c==j.code)await save({...st,ph:'dlv'});else bad()}
+   else if(st.ph=='dlv'){if(!dlv)say('امسح باركود مكان التسليم');else{for(const x of st.all)await must(db.from('r_pieces').update({loc_id:loc.id}).eq('id',byCode(x).id));await must(db.from('r_jobs').update({delivered_at:new Date().toISOString(),step:{...st,ph:'done'}}).eq('id',j.id));say('✅ اتسلمت في '+loc.name)}}
+   await show()}catch(x){last=''}finally{busy=false}}
+ await show();$('m').onchange=()=>{last='';scan($('m').value);$('m').value=''};
+ try{cam=new Html5Qrcode('cam');await cam.start({facingMode:'environment'},{fps:8,qrbox:220},scan)}catch(x){say('الكاميرا ما فتحتش، اكتب الكود')}}
 async function places(){
  const l=await get('r_locs');await page('<div class="c"><input id="nm" placeholder="اسم المكان الجديد"></div>');
- btn('➕ ضيف مكان',async()=>{const name=$('nm').value.trim();if(!name)return;await must(db.from('r_locs').insert({shop_id:shop,code:code('L-'),name}));places()});
+ btn('🚚 ضيف مكان تسليم',async()=>{const name=$('nm').value.trim();if(!name)return;await must(db.from('r_locs').insert({shop_id:shop,code:code('L-'),name:'تسليم '+name}));places()});
+ btn('➕ ضيف مكان تخزين',async()=>{const name=$('nm').value.trim();if(!name)return;await must(db.from('r_locs').insert({shop_id:shop,code:code('L-'),name}));places()});
  btn('⬅️ رجوع',home);
  l.forEach(k=>{const d=document.createElement('div');d.className='c';d.innerHTML=`<b>${esc(k.name)}</b>`;$('v').append(d);
   btn('✏️ غيّر الاسم',async()=>{const name=(prompt('الاسم الجديد',k.name)||'').trim();if(!name)return;await must(db.from('r_locs').update({name}).eq('id',k.id));places()},d);
