@@ -1,9 +1,9 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>استلام البضاعة</title>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مخزن الزجاج والقص</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>body{font:16px system-ui;max-width:700px;margin:auto;padding:10px;background:#f1f3f6}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:3px 0}button{background:#14284b;color:#fff}.c,details{background:#fff;padding:10px;margin:8px 0}#msg{font-weight:bold}#print{display:none}.pc{display:flex;gap:12px;align-items:center;border-top:1px solid #e3e6ec;padding:10px 0}.pc svg{width:92px;height:92px;flex:none;cursor:pointer}summary{font-weight:bold;cursor:pointer}.pc small{color:#667}#v .lb{display:flex;gap:16px;align-items:center;background:#fff;padding:12px;margin:8px 0}#v .lb svg{width:180px;height:180px;flex:none}@media print{body>*{display:none}body>#print{display:block}body{padding:0;margin:0;background:#fff}.lb{width:78mm;height:48mm;display:flex;gap:3mm;align-items:center;break-after:page}.lb svg{width:40mm;height:40mm}}@page{size:80mm 50mm;margin:0}</style></head><body>
-<h3>استلام البضاعة — نموذج ١</h3><div id="msg"></div><div id="v"></div><div id="print"></div>
+<h3>مخزن الزجاج والقص</h3><div id="msg"></div><div id="v"></div><div id="print"></div>
 <script>
 const $=i=>document.getElementById(i),say=m=>$('msg').textContent=m,esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=v=>+String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.')||0;
@@ -15,7 +15,7 @@ const must=async q=>{const {error}=await q;if(error){say('ما اتحفظش: '+e
 const btn=(t,f,at=$('v'))=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;at.append(b)};
 async function page(html){try{await cam?.stop()}catch(x){}cam=null;$('v').innerHTML=html}
 async function labels(a,from,back){const h=a.map(([c,t])=>{const q=qrcode(0,'M');q.addData(c);q.make();return `<div class="lb">${q.createSvgTag({scalable:true})}<div><b>${esc(t)}</b><br><bdi dir="ltr">${c}</bdi></div></div>`}).join('');$('print').innerHTML=h;await page('<div>'+h+'</div>');btn('🖨️ طباعة',()=>window.print());btn('⬅️ رجوع',back||(()=>orders(from)))}
-async function home(){if(isW())return scanner();await page('');say('');btn('🧾 طلبية بضاعة',newOrder);btn('📂 الطلبيات والملصقات',orders);btn('📷 استلام ونقل (مسح)',()=>scanner());btn('📦 البضاعة المتاحة',stock);btn('👷 لينك العامل',boss)}
+async function home(){if(isW())return scanner();await page('');say('');btn('🧾 طلبية شراء جديدة',newOrder);btn('📂 طلبيات الشراء والباركود',orders);btn('📷 استلام ونقل البضاعة',()=>scanner());btn('📦 المخزن والجرد',stock);btn('✂️ القص وأوردرات العملاء',jobs);btn('📍 أماكن التخزين',places);btn('👷 لينك العامل',boss)}
 const sel=(k,a)=>`<select data-k="${k}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`,inp=(k,t)=>`<input data-k="${k}" placeholder="${t}">`;
 function fields(c){
  if(c=='زجاج')return sel('t',[3,4,5,6,8,10,12,20].map(x=>x+' مم'))+sel('size',['225×160','214×330']);
@@ -47,7 +47,7 @@ async function newOrder(){
  btn('⬅️ رجوع',home)}
 async function orders(open){
  const [o,p,l]=await Promise.all(['r_orders','r_pieces','r_locs'].map(get));await page('');btn('⬅️ رجوع',home);
- o.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(x=>{const mine=p.filter(q=>q.order_id==x.id),d=document.createElement('details');
+ o.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(x=>{const mine=p.filter(q=>q.order_id==x.id&&!q.parent),d=document.createElement('details');
   d.innerHTML=`<summary>${esc(x.supplier)} — ${x.created_at.slice(0,10)} — استلم ${mine.filter(q=>q.placed_at).length} من ${mine.length}${x.reviewed_at?' — 🔒 أكده '+esc(x.reviewed_by):''}</summary>كتبها: ${esc(x.writer)} — الإجمالي: ${x.total}<br>${mine.map(q=>esc(q.info)+(q.placed_at?' ✅':' ⏳')).join('<br>')}`;$('v').append(d);if(x.id===open){d.open=true;setTimeout(()=>d.scrollIntoView())}
   btn('🔳 باركود تأكيد الاستلام (للعامل)',()=>x.review_code?labels([[x.review_code,'تأكيد استلام '+x.supplier]],x.id):say('شغّل سطر SQL الجديد الأول'),d);
   btn('🖨️ باركود المورد',()=>labels([[x.code,x.supplier]],x.id),d);
@@ -72,13 +72,14 @@ async function scanner(){
    if(held&&held.loc_id!=l.id&&confirm('تنقل '+held.info+' إلى '+l.name+'؟')){await must(db.from('r_moves').insert({shop_id:shop,piece_code:held.code,from_loc:name(held.loc_id),to_loc:l.name,by_name:who}));await must(db.from('r_pieces').update({loc_id:l.id}).eq('id',held.id));say('✅ اتنقل إلى '+l.name)}
    else say('المكان مفتوح: '+l.name);held=null}
   else if(!p)say('كود غير معروف');
+  else if(p.used_at){held=null;say('القطعة دي اتقصت قبل كده')}
   else if(!p.placed_at){held=null;
    if(!order||p.order_id!=order.id)say('امسح باركود المورد بتاع الطلبية دي الأول');
    else if(!loc||p.loc_id!=loc.id)say('اللوح ده مكانه: '+name(p.loc_id)+' — امسح المكان');
    else{p.placed_at=new Date().toISOString();p.placed_by=who;await must(db.from('r_pieces').update({placed_at:p.placed_at,placed_by:who}).eq('id',p.id));say('✅ اتسجل '+p.info)}}
   else{held=p;say('لو هتنقلها، امسح المكان الجديد')}
   if(p)$('at').innerHTML=`<b>${esc(p.info)}</b><br>المكان: ${esc(name(p.loc_id))}<br>الاستلام: ${p.placed_at?p.placed_at.slice(0,10)+' — '+esc(p.placed_by):'لسه'}${isW()?'':'<br>السعر: '+p.price}${M.filter(m=>m.piece_code==c).map(m=>`<br>نقل ${m.at.slice(0,10)}: من ${esc(m.from_loc)} إلى ${esc(m.to_loc)} — ${esc(m.by_name)}`).join('')}`;
-  if(order){const mine=P.filter(y=>y.order_id==order.id),n=mine.filter(y=>y.placed_at).length;
+  if(order){const mine=P.filter(y=>y.order_id==order.id&&!y.parent),n=mine.filter(y=>y.placed_at).length;
    if(!p)$('at').textContent='استلمت '+n+' من '+mine.length;
    if(n==mine.length){const done=z?.reviewed_at||o.find(y=>y.id==order.id)?.reviewed_at;$('at').textContent=done?'✅ الاستلام متأكد ('+n+')':'✅ الطلبية كملت ('+n+'). امسح باركود التأكيد من عند المدير'}}
   }catch(x){last=''}finally{busy=false}};
@@ -86,10 +87,10 @@ async function scanner(){
  try{cam=new Html5Qrcode('cam');await cam.start({facingMode:'environment'},{fps:8,qrbox:220},scan)}catch(x){say('الكاميرا ما فتحتش، اكتب الكود أو افتح اللينك في Chrome أو Safari')}}
 async function stock(){
  const [p,l]=await Promise.all(['r_pieces','r_locs'].map(get));await page('');btn('⬅️ رجوع',home);
- const money=a=>Math.round(a.reduce((t,q)=>t+Number(q.price),0)*100)/100,has=p.filter(q=>q.placed_at);
+ const money=a=>Math.round(a.reduce((t,q)=>t+Number(q.price),0)*100)/100,has=p.filter(q=>q.placed_at&&!q.used_at);
  const row=(t,f,b='')=>{const a=has.filter(q=>f.some(c=>q.info.startsWith(c)));return `<tr style="${b}"><td>${t}</td><td>${a.length}</td><td>${money(a)}</td></tr>`};
  $('v').insertAdjacentHTML('beforeend',`<div class="c"><b>📊 الجرد</b><table style="width:100%;text-align:right"><tr><th>الصنف</th><th>العدد</th><th>إجمالي سعر الشرا</th></tr>${row('زجاج',['زجاج'])}${row('بولي كربونيت',['بولي'])}${row('أكريليك',['أكريليك'])}${row('إجمالي البلاستيك',['بولي','أكريليك'],'color:#14284b;font-weight:bold')}${row('إكسسوار',['إكسسوار'])}${row('الإجمالي الكلي',[''],'font-weight:bold;font-size:18px')}</table><small>لسه ما اتستلمش: ${p.length-has.length} — بسعر ${money(p.filter(q=>!q.placed_at))}</small></div>`);
- l.forEach(k=>{const a=p.filter(q=>q.loc_id==k.id&&q.placed_at),d=document.createElement('details');d.open=true;
+ l.forEach(k=>{const a=p.filter(q=>q.loc_id==k.id&&q.placed_at&&!q.used_at),d=document.createElement('details');d.open=true;
   d.innerHTML=`<summary>${esc(k.name)} — العدد ${a.length} — بسعر ${money(a)}</summary><small>اتعمل ${k.created_at.slice(0,10)}</small>`+a.map(q=>`<div class="pc"><span data-c="${q.code}">${qr(q.code)}</span><div><b>${esc(q.info)}</b><br>السعر: ${q.price}<br><small>استلمه ${esc(q.placed_by)} — ${q.placed_at.slice(0,10)}<br><bdi dir="ltr">${q.code}</bdi></small></div></div>`).join('');
   d.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>labels([[e.dataset.c,k.name]],null,stock));
   $('v').append(d);if(a.length)btn('🖨️ باركود المكان ده كله',()=>labels(a.map(q=>[q.code,q.info]),null,stock),d)})}
@@ -99,6 +100,49 @@ async function boss(){
  btn('🟢 ابعت لينك الاسكان (واتساب)',()=>location.href='https://wa.me/?text='+encodeURIComponent(link));
  btn('📋 انسخ اللينك',async()=>{try{await navigator.clipboard.writeText(link);say('اتنسخ ✅')}catch(x){say('ما اتنسخش')}});
  btn('⬅️ رجوع',home)}
+const dims=t=>(t.match(/([\d.]+)×([\d.]+)/)||[]).slice(1).map(Number),kind=t=>t.replace(/\s*[\d.]+×[\d.]+.*/,'');
+const money2=v=>Math.round(v*100)/100;
+async function jobs(){
+ const [J,P]=await Promise.all(['r_jobs','r_pieces'].map(get));
+ const types=[...new Set(P.filter(q=>q.placed_at&&!q.used_at&&q.info.startsWith('زجاج')).map(q=>kind(q.info)))];
+ await page(`<div class="c"><b>أوردر عميل جديد</b><input id="cl" placeholder="اسم العميل"><select id="ty">${types.map(t=>`<option>${esc(t)}</option>`).join('')}</select><input id="w" placeholder="الطول (سم)"><input id="h" placeholder="العرض (سم)"><input id="n" placeholder="العدد"><input id="tt" placeholder="الحساب (جنيه)"></div>`);
+ btn('حفظ الأوردر',async()=>{const x={shop_id:shop,client:$('cl').value.trim(),info:$('ty').value,w:num($('w').value),h:num($('h').value),n:Math.floor(num($('n').value)),total:num($('tt').value)};
+  if(!x.client||!x.info||!(x.w>0&&x.h>0&&x.n>0))return say('كمّل بيانات الأوردر');await must(db.from('r_jobs').insert(x));jobs()});
+ btn('⬅️ رجوع',home);
+ J.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(j=>{const d=document.createElement('div');d.className='c';
+  d.innerHTML=`<b>${esc(j.client)}</b> — ${esc(j.info)} — <bdi>${j.w}×${j.h}</bdi><br>اتقص ${j.done} من ${j.n}<br>الحساب ${j.total} — مدفوع ${j.paid} — <b>باقي ${money2(j.total-j.paid)}</b>`;$('v').append(d);
+  if(j.done<j.n)btn('✂️ اقترح القص',()=>cut(j),d);
+  btn('💵 سجّل دفعة',async()=>{const v=num(prompt('المبلغ المدفوع')||'');if(v<=0)return;await must(db.from('r_jobs').update({paid:money2(Number(j.paid)+v)}).eq('id',j.id));jobs()},d)})}
+function plan(q,j,k){const [W,H]=dims(q.info);let best;
+ for(const[a,b]of[[j.w,j.h],[j.h,j.w]]){const nx=Math.floor((W+k)/(a+k)),ny=Math.floor((H+k)/(b+k)),c=Math.min(j.n-j.done,nx*ny);
+  if(c>0&&(!best||c>best.c)){const cols=Math.ceil(c/ny),rows=Math.min(c,ny),uw=cols*(a+k),uh=rows*(b+k);
+   best={q,W,H,a,b,c,ny,k,rest:[[uw,0,W-uw,H],[0,uh,Math.min(uw-k,W),H-uh]].filter(r=>r[2]>0&&r[3]>0).map(r=>r.map(money2))}}}
+ return best}
+async function cut(j,k=0,min=10){
+ const [P,L]=await Promise.all(['r_pieces','r_locs'].map(get)),area=q=>dims(q.info)[0]*dims(q.info)[1];
+ const list=P.filter(q=>q.placed_at&&!q.used_at&&kind(q.info)==j.info).sort((a,b)=>!!b.parent-!!a.parent||area(a)-area(b));
+ let s;for(const q of list)if(s=plan(q,j,k))break;
+ await page('');btn('⬅️ رجوع',jobs);
+ if(!s)return say('مفيش لوح أو فضلة في المخزن تكفي المقاس ده');say('');
+ const keep=s.rest.filter(r=>Math.min(r[2],r[3])>=min),box=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" stroke="#000" vector-effect="non-scaling-stroke"/>`;
+ const cells=Array.from({length:s.c},(_,i)=>box(Math.floor(i/s.ny)*(s.a+k),(i%s.ny)*(s.b+k),s.a,s.b,'#7fd1a0')).join('');
+ $('v').insertAdjacentHTML('afterbegin',`<div class="c">هات <b><bdi>${s.q.code}</bdi></b> (${esc(s.q.info)}) من <b>${esc(L.find(l=>l.id==s.q.loc_id)?.name)}</b> وقص <b>${s.c}</b> قطعة<svg direction="ltr" viewBox="0 0 ${s.W} ${s.H}" style="width:100%;max-height:320px">${box(0,0,s.W,s.H,'#f29b9b')}${keep.map(r=>box(...r,'#ffd666')).join('')}${cells}</svg>أخضر: المطلوب — أصفر: فضلة تتخزن — أحمر: هالك<br>فضلة: ${keep.map(r=>`<bdi>${r[2]}×${r[3]}</bdi>`).join('، ')||'مفيش'}<label>سمك القص (سم)<input id="kf" value="${k}"></label><label>ارمي الفضلة لو ضلعها أقل من (سم)<input id="mn" value="${min}"></label><input id="who" placeholder="اسم الصنايعي"><input id="ck" dir="ltr" placeholder="اكتب كود اللوح للتأكيد"></div>`);
+ $('kf').onchange=$('mn').onchange=()=>cut(j,num($('kf').value),num($('mn').value));
+ btn('✅ أكد القص',async e=>{const who=$('who').value.trim();
+  if($('ck').value.trim().toUpperCase()!=s.q.code)return say('الكود مش مطابق');if(!who)return say('اكتب اسم الصنايعي');e.target.disabled=true;
+  const now=new Date().toISOString(),{data,error}=await db.from('r_pieces').update({used_at:now,job_id:j.id,cut_by:who}).eq('id',s.q.id).is('used_at',null).select();
+  if(error||!data?.length)return say('ما اتسجلش، اللوح ممكن يكون اتقص قبل كده');
+  const sc=keep.map(r=>({shop_id:shop,order_id:s.q.order_id,loc_id:s.q.loc_id,code:code('P-'),info:`${j.info} ${r[2]}×${r[3]} فضلة`,price:money2(s.q.price*r[2]*r[3]/(s.W*s.H)),placed_at:now,placed_by:who,parent:s.q.code}));
+  if(sc.length)await must(db.from('r_pieces').insert(sc));
+  await must(db.from('r_jobs').update({done:j.done+s.c}).eq('id',j.id));
+  if(sc.length){await labels(sc.map(q=>[q.code,q.info]),null,jobs);say('اتقص ✅ الزق أكواد الفضلة')}else{await jobs();say('اتقص ✅')}})}
+async function places(){
+ const l=await get('r_locs');await page('<div class="c"><input id="nm" placeholder="اسم المكان الجديد"></div>');
+ btn('➕ ضيف مكان',async()=>{const name=$('nm').value.trim();if(!name)return;await must(db.from('r_locs').insert({shop_id:shop,code:code('L-'),name}));places()});
+ btn('⬅️ رجوع',home);
+ l.forEach(k=>{const d=document.createElement('div');d.className='c';d.innerHTML=`<b>${esc(k.name)}</b>`;$('v').append(d);
+  btn('✏️ غيّر الاسم',async()=>{const name=(prompt('الاسم الجديد',k.name)||'').trim();if(!name)return;await must(db.from('r_locs').update({name}).eq('id',k.id));places()},d);
+  btn('🔳 باركود المكان',()=>labels([[k.code,k.name]],null,places),d)})}
 async function start(){
  const {data:{session}}=await db.auth.getSession();
  if(!session){await page('<input id="em" placeholder="الإيميل" dir="ltr"><input id="pw" type="password" placeholder="كلمة السر">');return btn('دخول',async()=>{const {error}=await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});error?say('الدخول فشل: '+error.message):start()})}
