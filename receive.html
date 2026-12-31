@@ -30,7 +30,7 @@ const must=async q=>{const {error}=await q;if(error){say('ما اتحفظش: '+e
 const btn=(t,f,at=$('v'))=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;at.append(b)};
 async function page(html){try{await cam?.stop()}catch(x){}cam=null;$('v').innerHTML=html}
 async function labels(a,from,back){const h=a.map(([c,t])=>{const q=qrcode(0,'M');q.addData(c);q.make();return `<div class="lb">${q.createSvgTag({scalable:true})}<div><b>${esc(t)}</b><br><bdi dir="ltr">${c}</bdi></div></div>`}).join('');$('print').innerHTML=h;await page('<div>'+h+'</div>');btn('طباعة',()=>window.print());btn('رجوع',back||(()=>orders(from)))}
-const TABS=[['طلبيات الشراء',()=>orders()],['طلبية جديدة',()=>newOrder()],['الاستلام',()=>scanner()],['المخزن والجرد',()=>stock()],['القص والعملاء',()=>jobs()],['الأماكن',()=>places()],['العامل',()=>boss()]];
+const TABS=[['طلبيات الشراء',()=>orders()],['طلبية جديدة',()=>newOrder()],['الاستلام',()=>scanner()],['المخزن والجرد',()=>stock()],['القص والعملاء',()=>jobs()],['الأماكن',()=>places()],['التقارير',()=>reports()],['العامل',()=>boss()]];
 function tabs(on){$('nav').innerHTML='';TABS.forEach(([t,f],i)=>{btn(t,()=>{tabs(i);say('');f()},$('nav'));if(i==on)$('nav').lastChild.className='on'})}
 async function home(){const cj=new URLSearchParams(location.hash.slice(1)).get('cut');if(cj)return craft(cj);if(isW())return scanner();tabs(0);say('');orders()}
 const sel=(k,a)=>`<select data-k="${k}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`,inp=(k,t)=>`<input data-k="${k}" placeholder="${t}">`;
@@ -65,6 +65,7 @@ async function orders(open){
  const [o,p,l]=await Promise.all(['r_orders','r_pieces','r_locs'].map(get));await page('');
  o.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(x=>{const mine=p.filter(q=>q.order_id==x.id&&!q.parent),d=document.createElement('details');
   d.innerHTML=`<summary>${esc(x.supplier)} — ${x.created_at.slice(0,10)} — استلم ${mine.filter(q=>q.placed_at).length} من ${mine.length}${x.reviewed_at?' — أكده '+esc(x.reviewed_by):''}</summary>كتبها: ${esc(x.writer)} — الإجمالي: ${x.total}<br>${mine.map(q=>esc(q.info)+(q.placed_at?' — مستلم':' — لم يُستلم')).join('<br>')}`;$('v').append(d);if(x.id===open){d.open=true;setTimeout(()=>d.scrollIntoView())}
+  if(!mine.some(q=>q.placed_at))btn('امسح الطلبية',async()=>{if(!confirm('تمسح طلبية '+x.supplier+'؟'))return;await must(db.from('r_pieces').delete().eq('order_id',x.id).is('placed_at',null));await must(db.from('r_orders').delete().eq('id',x.id));orders()},d);
   btn('باركود تأكيد الاستلام (للعامل)',()=>x.review_code?labels([[x.review_code,'تأكيد استلام '+x.supplier]],x.id):say('شغّل سطر SQL الجديد الأول'),d);
   btn('باركود المورد',()=>labels([[x.code,x.supplier]],x.id),d);
   btn('باركود الأماكن',()=>labels(l.filter(k=>mine.some(q=>q.loc_id==k.id)).map(k=>[k.code,k.name]),x.id),d);
@@ -132,6 +133,7 @@ async function jobs(){
    await page(`<div class="c" style="text-align:center">الصنايعي يصوّر الكود بكاميرا موبايله<div style="width:220px;margin:auto">${qr(link)}</div></div>`);btn('واتساب',()=>location.href='https://wa.me/?text='+encodeURIComponent(link));btn('رجوع',jobs)},d);
   if(parts.length)btn('أكواد القطع والفضلة',()=>labels(parts.map(q=>[q.code,q.info]),null,jobs),d);
   if(ph=='mgr')btn('باركود المدير',()=>labels([[j.code,'استلام '+j.client]],null,jobs),d);
+  if(!j.done&&!Number(j.paid))btn('إلغاء الأوردر',async()=>{if(!confirm('تلغي أوردر '+j.client+'؟'))return;await must(db.from('r_jobs').delete().eq('id',j.id).eq('done',0));jobs()},d);
   btn('سجّل دفعة',async()=>{const v=num(prompt('المبلغ المدفوع')||'');if(v<=0)return;await must(db.from('r_jobs').update({paid:money2(Number(j.paid)+v)}).eq('id',j.id));jobs()},d)})}
 function plan(q,j,k){const [W,H]=dims(q.info);let best;
  for(const[a,b]of[[j.w,j.h],[j.h,j.w]]){const nx=Math.floor((W+k)/(a+k)),ny=Math.floor((H+k)/(b+k)),c=Math.min(j.n-j.done,nx*ny);
@@ -187,6 +189,17 @@ async function craft(id){
    await show()}catch(x){last=''}finally{busy=false}}
  await show();$('m').onchange=()=>{last='';scan($('m').value);$('m').value=''};
  try{cam=new Html5Qrcode('cam');await cam.start({facingMode:'environment'},{fps:8,qrbox:220},scan)}catch(x){say('الكاميرا ما فتحتش، اكتب الكود')}}
+async function reports(m=new Date().toISOString().slice(0,7)){
+ const [O,P,J]=await Promise.all(['r_orders','r_pieces','r_jobs'].map(get)),sum=(a,f)=>money2(a.reduce((t,x)=>t+Number(f(x)),0)),inM=d=>d?.startsWith(m);
+ const o=O.filter(x=>inM(x.created_at)),j=J.filter(x=>inM(x.created_at)),full=j.filter(x=>x.done>=x.n),sold=new Set(full.flatMap(x=>x.step?.all||[])),cost=sum(P.filter(q=>sold.has(q.code)),q=>q.price);
+ const rows=[['طلبيات الشراء',o.length],['إجمالي المشتريات',sum(o,x=>x.total)],['ألواح وقطع اتستلمت',P.filter(q=>!q.parent&&inM(q.placed_at)).length],['أوردرات العملاء',j.length],['إجمالي حساب الأوردرات',sum(j,x=>x.total)],['المدفوع من أوردرات الشهر',sum(j,x=>x.paid)],['الباقي عند العملاء من أوردرات الشهر',sum(j,x=>x.total-x.paid)],['أوردرات خلص قصها',full.length],['تكلفة الزجاج في قطع العملاء',cost],['الفرق (حساب ما خلص قصه ناقص تكلفة زجاجه)',money2(sum(full,x=>x.total)-cost)]];
+ await page(`<div class="c"><label>الشهر<input id="mo" type="month" value="${m}"></label><table style="width:100%">${rows.map(([a,b])=>`<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('')}</table><small>الفرق مش صافي ربح: ما فيهوش الهالك ولا الأجور ولا المصاريف.</small></div>`);
+ $('mo').onchange=()=>reports($('mo').value);
+ btn('حمّل نسخة احتياطية',backup)}
+async function backup(){
+ const names=['r_orders','r_pieces','r_locs','r_moves','r_jobs'],data=await Promise.all(names.map(get)),a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.fromEntries(names.map((n,i)=>[n,data[i]])))],{type:'application/json'}));
+ a.download='backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();say('اتحملت النسخة الاحتياطية')}
 async function places(){
  const l=await get('r_locs');await page('<div class="c"><input id="nm" placeholder="اسم المكان الجديد"></div>');
  btn('ضيف مكان تسليم',async()=>{const name=$('nm').value.trim();if(!name)return;await must(db.from('r_locs').insert({shop_id:shop,code:code('L-'),name:'تسليم '+name}));places()});
