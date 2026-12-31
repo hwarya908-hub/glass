@@ -8,14 +8,14 @@
 const $=i=>document.getElementById(i),say=m=>$('msg').textContent=m,esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=v=>+String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.')||0;
 const code=p=>p+crypto.randomUUID().slice(0,8).toUpperCase();
-let db,shop,cam,timer,seq=0;
-const isW=()=>location.hash.includes('worker'),qr=c=>{const q=qrcode(0,'M');q.addData(c);q.make();return q.createSvgTag({scalable:true})};
+let db,shop,cam;
+const isW=()=>/scan|worker/.test(location.hash.split('&')[0]),qr=c=>{const q=qrcode(0,'M');q.addData(c);q.make();return q.createSvgTag({scalable:true})};
 const get=async t=>{const r=[];for(;;){const {data,error}=await db.from(t).select('*').order('id').range(r.length,r.length+499);if(error){say('خطأ (شغّلت receive.sql؟): '+error.message);throw error}r.push(...data);if(data.length<500)return r}};
 const must=async q=>{const {error}=await q;if(error){say('ما اتحفظش: '+error.message);throw error}};
 const btn=(t,f,at=$('v'))=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;at.append(b)};
-async function page(html){seq++;clearTimeout(timer);try{await cam?.stop()}catch(x){}cam=null;$('v').innerHTML=html}
+async function page(html){try{await cam?.stop()}catch(x){}cam=null;$('v').innerHTML=html}
 async function labels(a,from,back){const h=a.map(([c,t])=>{const q=qrcode(0,'M');q.addData(c);q.make();return `<div class="lb">${q.createSvgTag({scalable:true})}<div><b>${esc(t)}</b><br><bdi dir="ltr">${c}</bdi></div></div>`}).join('');$('print').innerHTML=h;await page('<div>'+h+'</div>');btn('🖨️ طباعة',()=>window.print());btn('⬅️ رجوع',back||(()=>orders(from)))}
-async function home(){if(isW())return worker();await page('');say('');btn('🧾 طلبية بضاعة',newOrder);btn('📂 الطلبيات والملصقات',orders);btn('📷 استلام ونقل (مسح)',()=>scanner());btn('📦 البضاعة المتاحة',stock);btn('👷 العامل والطلبات',boss)}
+async function home(){if(isW())return scanner();await page('');say('');btn('🧾 طلبية بضاعة',newOrder);btn('📂 الطلبيات والملصقات',orders);btn('📷 استلام ونقل (مسح)',()=>scanner());btn('📦 البضاعة المتاحة',stock);btn('👷 لينك العامل',boss)}
 const sel=(k,a)=>`<select data-k="${k}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`,inp=(k,t)=>`<input data-k="${k}" placeholder="${t}">`;
 function fields(c){
  if(c=='زجاج')return sel('t',[3,4,5,6,8,10,12,20].map(x=>x+' مم'))+sel('size',['225×160','214×330']);
@@ -56,7 +56,7 @@ async function orders(open){
   btn('🟢 ابعت لينك الاستلام',()=>{const link=location.origin+location.pathname+'#'+new URLSearchParams({scan:1,u:localStorage.url,k:localStorage.sbkey});
    if(location.protocol!='https:')return say('افتح الصفحة من لينك https الأول');location.href='https://wa.me/?text='+encodeURIComponent(link)},d)})}
 async function scanner(){
- const who=(prompt('اسمك؟',localStorage.who||'')||'').trim();if(!who)return home();localStorage.who=who;
+ const who=(prompt('اسمك؟',localStorage.who||'')||'').trim();if(!who){if(!isW())return home();await page('');return btn('📷 ابدأ الاسكان',scanner)}localStorage.who=who;
  await page('<div id="cam"></div><input id="m" dir="ltr" placeholder="أو اكتب الكود ودوس Enter"><div class="c" id="at">امسح باركود المورد للاستلام، أو باركود مكان للنقل</div>');
  let order,loc,held,last,busy;
  const scan=async t=>{const c=t.trim().toUpperCase();if(busy||c==last)return;busy=true;last=c;
@@ -77,12 +77,12 @@ async function scanner(){
    else if(!loc||p.loc_id!=loc.id)say('اللوح ده مكانه: '+name(p.loc_id)+' — امسح المكان');
    else{p.placed_at=new Date().toISOString();p.placed_by=who;await must(db.from('r_pieces').update({placed_at:p.placed_at,placed_by:who}).eq('id',p.id));say('✅ اتسجل '+p.info)}}
   else{held=p;say('لو هتنقلها، امسح المكان الجديد')}
-  if(p)$('at').innerHTML=`<b>${esc(p.info)}</b><br>المكان: ${esc(name(p.loc_id))}<br>الاستلام: ${p.placed_at?p.placed_at.slice(0,10)+' — '+esc(p.placed_by):'لسه'}${isW()||location.hash.includes('scan')?'':'<br>السعر: '+p.price}${M.filter(m=>m.piece_code==c).map(m=>`<br>نقل ${m.at.slice(0,10)}: من ${esc(m.from_loc)} إلى ${esc(m.to_loc)} — ${esc(m.by_name)}`).join('')}`;
+  if(p)$('at').innerHTML=`<b>${esc(p.info)}</b><br>المكان: ${esc(name(p.loc_id))}<br>الاستلام: ${p.placed_at?p.placed_at.slice(0,10)+' — '+esc(p.placed_by):'لسه'}${isW()?'':'<br>السعر: '+p.price}${M.filter(m=>m.piece_code==c).map(m=>`<br>نقل ${m.at.slice(0,10)}: من ${esc(m.from_loc)} إلى ${esc(m.to_loc)} — ${esc(m.by_name)}`).join('')}`;
   if(order){const mine=P.filter(y=>y.order_id==order.id),n=mine.filter(y=>y.placed_at).length;
    if(!p)$('at').textContent='استلمت '+n+' من '+mine.length;
    if(n==mine.length){const done=z?.reviewed_at||o.find(y=>y.id==order.id)?.reviewed_at;$('at').textContent=done?'✅ الاستلام متأكد ('+n+')':'✅ الطلبية كملت ('+n+'). امسح باركود التأكيد من عند المدير'}}
   }catch(x){last=''}finally{busy=false}};
- $('m').onchange=()=>{last='';scan($('m').value);$('m').value=''};btn('⬅️ رجوع',home);
+ $('m').onchange=()=>{last='';scan($('m').value);$('m').value=''};if(!isW())btn('⬅️ رجوع',home);
  try{cam=new Html5Qrcode('cam');await cam.start({facingMode:'environment'},{fps:8,qrbox:220},scan)}catch(x){say('الكاميرا ما فتحتش، اكتب الكود أو افتح اللينك في Chrome أو Safari')}}
 async function stock(){
  const [p,l]=await Promise.all(['r_pieces','r_locs'].map(get));await page('');btn('⬅️ رجوع',home);
@@ -91,30 +91,17 @@ async function stock(){
   d.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>labels([[e.dataset.c,k.name]],null,stock));
   $('v').append(d);if(a.length)btn('🖨️ باركود المكان ده كله',()=>labels(a.map(q=>[q.code,q.info]),null,stock),d)})}
 async function boss(){
- const t=await get('r_tasks');await page('<div class="c"><input id="tx" placeholder="اكتب المطلوب من العامل"></div>');
- btn('📨 ابعت الطلب',async()=>{const text=$('tx').value.trim();if(!text)return;await must(db.from('r_tasks').insert({shop_id:shop,text}));boss()});
- btn('🔗 لينك العامل (واتساب)',()=>{const link=location.origin+location.pathname+'#'+new URLSearchParams({worker:1,u:localStorage.url,k:localStorage.sbkey});location.href='https://wa.me/?text='+encodeURIComponent(link)});
- btn('⬅️ رجوع',home);
- t.sort((a,b)=>b.created_at.localeCompare(a.created_at)).forEach(x=>$('v').insertAdjacentHTML('beforeend',`<div class="c">${x.done_at?'✅':'⏳'} ${esc(x.text)}${x.done_at?'<br><small>نفذه '+esc(x.done_by)+'</small>':''}</div>`))}
-async function worker(){
- clearTimeout(timer);const my=++seq;
- const [o,p,l]=await Promise.all(['r_orders','r_pieces','r_locs'].map(get)),t=await get('r_tasks').catch(()=>[]);
- if(my!=seq)return;await page('<h3>👷 المطلوب منك</h3>');
- btn('📷 استلام ونقل (مسح)',()=>scanner());
- const card=h=>{const d=document.createElement('div');d.className='c';d.innerHTML=h;$('v').append(d);return d};
- let n=0;
- t.filter(x=>!x.done_at).forEach(x=>{n++;btn('تم ✅',async()=>{const who=(prompt('اسمك؟',localStorage.who||'')||'').trim();if(!who)return;localStorage.who=who;await must(db.from('r_tasks').update({done_at:new Date().toISOString(),done_by:who}).eq('id',x.id));worker()},card('📌 '+esc(x.text)))});
- o.forEach(x=>{const mine=p.filter(q=>q.order_id==x.id),left=mine.filter(q=>!q.placed_at);
-  if(left.length){n++;const g={};left.forEach(q=>{const k=q.info+' ← '+(l.find(y=>y.id==q.loc_id)?.name||'');g[k]=(g[k]||0)+1});card(`📦 استلم طلبية <b>${esc(x.supplier)}</b><br>`+Object.entries(g).map(([k,c])=>c+' × '+esc(k)).join('<br>'))}
-  else if(mine.length&&x.review_code&&!x.reviewed_at){n++;card(`🔳 طلبية <b>${esc(x.supplier)}</b> كملت، امسح باركود التأكيد من المدير`)}});
- if(!n)card('مفيش حاجة مطلوبة دلوقتي 👍');
- timer=setTimeout(worker,20000)}
+ const link=location.origin+location.pathname+'#'+new URLSearchParams({scan:1,u:localStorage.url,k:localStorage.sbkey});
+ await page(`<div class="c" style="text-align:center">العامل يصوّر الكود ده بكاميرا موبايله مرة واحدة<div style="width:220px;margin:auto">${qr(link)}</div></div>`);
+ btn('🟢 ابعت لينك الاسكان (واتساب)',()=>location.href='https://wa.me/?text='+encodeURIComponent(link));
+ btn('📋 انسخ اللينك',async()=>{try{await navigator.clipboard.writeText(link);say('اتنسخ ✅')}catch(x){say('ما اتنسخش')}});
+ btn('⬅️ رجوع',home)}
 async function start(){
  const {data:{session}}=await db.auth.getSession();
  if(!session){await page('<input id="em" placeholder="الإيميل" dir="ltr"><input id="pw" type="password" placeholder="كلمة السر">');return btn('دخول',async()=>{const {error}=await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});error?say('الدخول فشل: '+error.message):start()})}
  const {data}=await db.from('members').select('shop_id').limit(1);
  if(!data?.length)return say('الحساب مش مربوط بمحل');shop=data[0].shop_id;say('');
- location.hash.includes('scan')?scanner():home()}
+ home()}
 const h=new URLSearchParams(location.hash.slice(1));
 if(!localStorage.url||!localStorage.sbkey){localStorage.url=h.get('u')||prompt('Project URL')||'';localStorage.sbkey=h.get('k')||prompt('Publishable key')||''}
 if(localStorage.sbkey?.startsWith('sb_publishable_')&&localStorage.url.startsWith('https://')){db=supabase.createClient(localStorage.url,localStorage.sbkey);start()}
