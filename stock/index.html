@@ -1,4 +1,4 @@
-<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8"><meta name="color-scheme" content="light"><title>مخزن الزجاج والقص</title>
+<!doctype html><html lang="ar" dir="rtl" data-theme="light"><head><meta charset="utf-8"><meta name="color-scheme" content="light"><title>شركة عمارة طيبة</title>
 <meta name="claude:search" content="برنامج مخزن زجاج بالعربي: استلام ألواح بباركود، أماكن تخزين، اقتراح القص من اللوح أو الفضلة المناسبة وتسجيل البواقي. شكله جداول مثل الإكسيل.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>//---------------------------------------------------------------------
@@ -2319,8 +2319,8 @@ const keep=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';local
 const rpc=async(n,body)=>{const r=await fetch(SB_URL+'/rest/v1/rpc/'+n,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const t=await r.text(),d=t?JSON.parse(t):null;if(!r.ok)throw Error(d&&d.message||'تعذر الاتصال');return d};
 function login(msg){if(document.getElementById('gsl'))return;const d=document.createElement('div');d.id='gsl';
  d.style.cssText='position:fixed;inset:0;z-index:99999;background:#f8f8f8;color:#161616;overflow:auto;display:flex;align-items:center;justify-content:center';
- d.innerHTML='<div style="width:min(360px,90%);text-align:center"><h2>الدخول</h2><p style="color:#c2410c;font-weight:800"></p><input id="gss" placeholder="اسم المحل"><input id="gsp" type="password" inputmode="numeric" placeholder="الرقم السري"><button class="p" id="gsb" data-s="1">دخول</button></div>';
- document.body.appendChild(d);const $g=i=>d.querySelector('#'+i),err=d.querySelector('p');err.textContent=msg||'';$g('gss').value=Q.get('shop')||keep('gs_shop');
+ d.innerHTML='<div style="width:min(360px,90%);text-align:center"><h2>شركة عمارة طيبة</h2><p style="color:#c2410c;font-weight:800"></p><input id="gss" placeholder="اسم المحل"><input id="gsp" type="password" inputmode="numeric" placeholder="الرقم السري"><button class="p" id="gsb" data-s="1">دخول</button></div>';
+ document.body.appendChild(d);const $g=i=>d.querySelector('#'+i),err=d.querySelector('p');err.textContent=msg||'';$g('gss').value=Q.get('shop')||'شركة عمارة طيبة';
  $g('gsb').onclick=async()=>{try{const shop=$g('gss').value.trim(),r=await rpc('gs_login',{p_shop:shop,p_pin:$g('gsp').value});if(r.e)return err.textContent=r.e;keep('gs_shop',shop);keep('gs_t',r.t);location.reload()}catch(e){err.textContent=e.message}}}
 const call=async(f,a)=>{const shop=keep('gs_shop');if(f=='backups')return{files:[],dir:'',phone:HERE+'?shop='+encodeURIComponent(shop)};
  const t=keep('gs_t');if(!t||(Q.get('shop')&&Q.get('shop')!=shop)){login();return new Promise(()=>{})}
@@ -2373,7 +2373,7 @@ button.lk{background:none;border:0;color:#111;text-decoration:underline;padding:
 .inv .sx td{border-color:#2f4858}
 @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}nav,#bk,#msg,.np,.subnav,#v button{display:none!important}.sx{overflow:visible}.sx th,.sx td{white-space:normal;padding:4px;font-size:12px}@page{margin:10mm}}
 </style>
-</head><body><header><h1>العبادلة للتوريدات</h1><p>إدارة المخزن والقص</p></header><nav id="nav"></nav><main><div id="bk" style="display:none"></div><label id="sz">مقاس الملصق (سم)<select id="size"><option value="30x30">3 × 3 سم</option><option value="40x40" selected>4 × 4 سم</option><option value="50x50">5 × 5 سم</option><option value="50x30">5 × 3 سم</option><option value="70x40">7 × 4 سم</option><option value="100x50">10 × 5 سم</option><option value="100x100">10 × 10 سم</option></select></label><div id="msg">جارٍ التحميل…</div><div id="v"></div></main>
+</head><body><header><h1>شركة عمارة طيبة</h1><p>إدارة المخزن والقص</p></header><nav id="nav"></nav><main><div id="bk" style="display:none"></div><label id="sz">مقاس الملصق (سم)<select id="size"><option value="30x30">3 × 3 سم</option><option value="40x40" selected>4 × 4 سم</option><option value="50x50">5 × 5 سم</option><option value="50x30">5 × 3 سم</option><option value="70x40">7 × 4 سم</option><option value="100x50">10 × 5 سم</option><option value="100x100">10 × 10 سم</option></select></label><div id="msg">جارٍ التحميل…</div><div id="v"></div></main>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TABS=['استلام بضاعة','القص','المخزون','الأماكن','مسح باركود','نقل القطع','الأوردرات'];
@@ -2552,10 +2552,10 @@ html,body{margin:0!important;padding:0!important;background:#fff!important}body>
 #pa .tot{display:flex;justify-content:space-between;align-items:center;margin-top:7mm;margin-right:auto;width:55%;background:#fa5d29;color:#fff;border-radius:5mm;padding:4mm 8mm;font-weight:700;font-size:17pt;break-inside:avoid}
 #pa .ft{margin-top:14mm;text-align:center;color:#777;border-top:1px solid #e3e3e3;padding-top:4mm}}`;
 function qBill(){const bad=qCheck();if(bad)return say(bad);$('pa')?.remove();const a=document.createElement('div');a.id='pa';const sum=q.lines.reduce((t,l)=>t+qTotal(l),0);
- a.innerHTML=`<style>${INVCSS}</style><div class="hd"><div><h1>العبادلة للتوريدات</h1><div class="bar"></div><p>زجاج ومرايات</p></div><span class="tag">فاتورة</span></div>
+ a.innerHTML=`<style>${INVCSS}</style><div class="hd"><div><h1>شركة عمارة طيبة</h1><div class="bar"></div><p>زجاج ومرايات</p></div><span class="tag">فاتورة</span></div>
  <div class="info"><div><small>العميل</small><b>${esc(q.cust||'—')}</b></div><div><small>التاريخ</small><b><bdi dir="ltr">${today().split('-').reverse().join(' / ')}</bdi></b></div><div><small>عدد القطع</small><b>${q.lines.reduce((t,l)=>t+l.n,0)}</b></div></div>
  <table><tr><th>م</th><th>البند</th><th>المقاس (سم)<br>طول × عرض</th><th>العدد</th><th>سعر الوحدة</th><th>القيمة</th></tr>${q.lines.map((l,i)=>`<tr><td>${i+1}</td><td><b>${l.what}</b><small>${esc(l.item)}</small></td><td><bdi dir="ltr">${l.L} × ${l.W}</bdi></td><td>${l.n}${l.parts?`<small>${leafCount(l)} ضلفة</small>`:''}</td><td>${l.parts?amt(dressCalc(q.lines).leaf)+'<small>للضلفة</small>':amt(l.sp)}</td><td><b>${amt(qTotal(l))}</b></td></tr>`).join('')}</table>
- <div class="tot"><span>الإجمالي</span><span>${amt(sum)} جنيه</span></div><div class="ft">شكرًا لتعاملكم مع العبادلة للتوريدات</div>`;
+ <div class="tot"><span>الإجمالي</span><span>${amt(sum)} جنيه</span></div><div class="ft">شكرًا لتعاملكم مع شركة عمارة طيبة</div>`;
  document.body.appendChild(a);window.onafterprint=()=>a.remove();setTimeout(()=>window.print(),100)}
 async function qAct(id){const redraw=()=>$('qlist').innerHTML=qList();
  if(id=='qadd'){const what=val('qwhat'),kind=val('qkind'),mm=val('qmm'),L=num('qL'),W=num('qW'),n=Math.floor(num('qn')),sp=num('qsp')||0;if(!(L>0&&W>0&&n>=1))return say('اكتب الطول والعرض والعدد');
@@ -2942,7 +2942,7 @@ function invoiceHtml(j,t,m){
  const rows=t.rows.map(r=>[esc(r.name),r.material,r4(r.l),r4(r.w),r3(r.meters),r.n,money(r.price),money(r.price===null?null:r.total)])
   .concat(t.ex.filter(e=>e.q*e.s>0).map(e=>[e.name,e.unit,'','',e.unit=='متر'?e.q:'',e.unit=='متر'?'':e.q,egp(e.s),egp(e.sale)]));
  return(t.rows.some(r=>r.price===null)?'<p class="warn np">فيه صنف من غير سعر بيع ، راجع الفاتورة قبل ما تبعتها</p>':'')+
-  `<div class="inv"><div class="brand">العبادلة للتوريدات</div><p><b>الشغلانة:</b> ${esc(m.title)}<br><b>العميل:</b> ${esc(j.client)}</p>`+
+  `<div class="inv"><div class="brand">شركة عمارة طيبة</div><p><b>الشغلانة:</b> ${esc(m.title)}<br><b>العميل:</b> ${esc(j.client)}</p>`+
   tb(['الفئة','النوع','الطول','العرض','الأمتار','العدد','السعر','الإجمالي'],rows,['الإجمالي','','','',r3(t.meters),'','',egp(t.sale)])+'</div>'}
 
 function accHtml(mt){
@@ -2975,7 +2975,7 @@ function salesView(){
   tb(['الفئة','النوع','الطول','العرض','العدد','الضلف','سعر التكلفة','سعر البيع',''],ed.map((r,i)=>[inp('en'+i,r.name,150),`<select id="em${i}" class="yl">${MATS.map(m=>`<option${m==r.material?' selected':''}>${m}</option>`).join('')}</select>`,inp('el'+i,r.L,70),inp('ew'+i,r.W,70),inp('eq'+i,r.qty,50),inp('ep'+i,r.parts||'',45),inp('eb'+i,r.buy??'',75),inp('es'+i,r.sell??'',75),sb('rm','شيل',i,'red')]))+sb('addrow','صنف جديد')+sb('saveed','حفظ التعديل')+sb('open','إلغاء',j.code));
  if(['inv','sup','buy'].includes(sv)){h+='<div class="np">'+sb('open','→ رجوع للفاتورة',j.code)+'</div>';
   if(sv=='inv')h+=invoiceHtml(j,t,mt[j.code]);
-  if(sv=='sup'){const r=sup(t);h+=`<div class="inv"><div class="brand">طلبية زجاج - العبادلة للتوريدات</div><p><b>المورد:</b> العمده<br>${esc(mt[j.code].title)}</p>`+tb(['الصنف','الطول (سم)','العرض (سم)','العدد'],r,['إجمالي عدد القطع','','',r.reduce((a,x)=>a+x[3],0)])+'</div>'}
+  if(sv=='sup'){const r=sup(t);h+=`<div class="inv"><div class="brand">طلبية زجاج - شركة عمارة طيبة</div><p><b>المورد:</b> العمده<br>${esc(mt[j.code].title)}</p>`+tb(['الصنف','الطول (سم)','العرض (سم)','العدد'],r,['إجمالي عدد القطع','','',r.reduce((a,x)=>a+x[3],0)])+'</div>'}
   if(sv=='buy'){const r=purchases(t),total=r.reduce((a,x)=>a+x[1]*(x[3]||0),0);h+=`<div class="inv"><div class="brand">فاتورة المشتريات</div><p>${esc(mt[j.code].title)}</p>`+(r.some(x=>x[3]===null)?'<p class="warn">فيه سعر ناقص ، الإجمالي مش كامل</p>':'')+tb(['البند','الكمية','الوحدة','سعر الوحدة','الإجمالي'],r.map(x=>[x[0],x[1],x[2],money(x[3]),money(x[3]===null?null:x[1]*x[3])]),['الإجمالي','','','',egp(total)])+'</div>'}
   h+=printBtn()}
  v.innerHTML=h}
